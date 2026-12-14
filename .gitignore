@@ -1,0 +1,62 @@
+# Python / Virtual Environments
+.venv/
+venv/
+env/
+__pycache__/
+*.py[cod]
+*$py.class
+.pytest_cache/
+.mypy_cache/
+.ruff_cache/
+*.egg-info/
+dist/
+build/
+
+# Node / Frontend
+frontend/node_modules/
+frontend/dist/
+frontend/.vite/
+npm-debug.log*
+yarn-debug.log*
+pnpm-debug.log*
+
+# Environment & Secrets
+.env
+.env.local
+.env.*.local
+*.pem
+*.key
+credentials.json
+
+# Datasets (keep large raw data out of Git and OneDrive sync)
+data/
+datasets/
+ml/datasets/raw/
+ml/datasets/processed/
+*.tar.gz
+*.zip
+
+# Model Weights & Checkpoints (track via release/LFS only if explicitly approved)
+models/*.pth
+models/*.pt
+models/*.onnx
+models/*.bin
+*.ckpt
+
+# Generated Media, Uploads & Local Storage
+uploads/
+outputs/
+*.mp4
+*.avi
+*.mov
+*.mkv
+*.webm
+*.sqlite
+*.db
+storage/
+
+# IDE & OS
+.vscode/
+.idea/
+.DS_Store
+Thumbs.db
