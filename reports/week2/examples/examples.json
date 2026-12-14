@@ -1,0 +1,60 @@
+{
+  "checkpoint": "C:\\datasets\\tusimple\\runs\\week2_refined\\best.pt",
+  "threshold": 0.5,
+  "examples": [
+    {
+      "index": 22,
+      "raw_file": "clips/0531/1492635012549702766/20.jpg",
+      "accuracy": 0.0,
+      "fp": 1.0,
+      "fn": 1.0,
+      "runtime_ms": 10.821199975907803,
+      "file": "failure_01.jpg"
+    },
+    {
+      "index": 28,
+      "raw_file": "clips/0313-2/41280/20.jpg",
+      "accuracy": 0.0,
+      "fp": 1.0,
+      "fn": 1.0,
+      "runtime_ms": 10.774500027764589,
+      "file": "failure_02.jpg"
+    },
+    {
+      "index": 30,
+      "raw_file": "clips/0601/1494452541524672627/20.jpg",
+      "accuracy": 0.0,
+      "fp": 0.75,
+      "fn": 0.75,
+      "runtime_ms": 10.860399983357638,
+      "file": "failure_03.jpg"
+    },
+    {
+      "index": 46,
+      "raw_file": "clips/0313-1/10420/20.jpg",
+      "accuracy": 1.0,
+      "fp": 0.0,
+      "fn": 0.0,
+      "runtime_ms": 10.813300032168627,
+      "file": "strong_04.jpg"
+    },
+    {
+      "index": 5,
+      "raw_file": "clips/0313-1/4620/20.jpg",
+      "accuracy": 0.9947916666666666,
+      "fp": 0.0,
+      "fn": 0.0,
+      "runtime_ms": 10.761299985460937,
+      "file": "strong_05.jpg"
+    },
+    {
+      "index": 47,
+      "raw_file": "clips/0313-2/890/20.jpg",
+      "accuracy": 0.9895833333333333,
+      "fp": 0.0,
+      "fn": 0.0,
+      "runtime_ms": 10.79790003132075,
+      "file": "strong_06.jpg"
+    }
+  ]
+}
