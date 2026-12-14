@@ -1,6 +1,7 @@
 """Create deterministic manifests from TuSimple's provided training labels."""
-import argparse, json
+import argparse, json, sys
 from pathlib import Path
+sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 from ml.datasets.tusimple import load_annotations, create_split_manifests
 
 def main():
