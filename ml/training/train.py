@@ -86,7 +86,7 @@ def validate(model, loader, device, cfg, limit=0):
             m=evaluate_masks(gt_mask,pred_mask,tolerance_px=3).to_dict()
             for k,source in (("fp","false_positives"),("fn","false_negatives"),("pred","predicted_pixels"),("gt","ground_truth_pixels"),("tp","true_positives")):
                 mask_counts[k]+=m[source]
-    score=evaluate_dataset(gt,pred,h_samples=val.dataset.rows[0].h_samples) if gt else {"accuracy":0,"false_positives":0,"false_negatives":0,"images":0}
+    score=evaluate_dataset(gt,pred,h_samples=loader.dataset.rows[0].h_samples) if gt else {"accuracy":0,"false_positives":0,"false_negatives":0,"images":0}
     precision=mask_counts["tp"]/mask_counts["pred"] if mask_counts["pred"] else (1.0 if not mask_counts["gt"] else 0.0)
     recall=mask_counts["tp"]/mask_counts["gt"] if mask_counts["gt"] else (1.0 if not mask_counts["pred"] else 0.0)
     f1=2*precision*recall/(precision+recall) if precision+recall else 0.0
