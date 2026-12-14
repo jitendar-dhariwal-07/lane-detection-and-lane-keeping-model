@@ -23,8 +23,8 @@
 
 | ID | Task | Owner | Branch | Acceptance Criteria | Status |
 | :--- | :--- | :--- | :--- | :--- | :--- |
-| **W1-01** | Initialize GitHub repo (`main` baseline docs + `.gitignore`) | Antigravity | `main` | `main` pushed with `README.md`, `ARCHITECTURE.md`, `API_CONTRACT.md`, `TASK_TRACKER.md`, `.gitignore` | `In Progress` |
-| **W1-02** | Organize project directory structure & Week 1 planning docs | Antigravity | `feat/week1-planning` | Folder layout, `.env.example`, `docs/PROJECT_PLAN.md`, `docs/ENVIRONMENT_SETUP.md`, `docs/TUSIMPLE_DATA_FLOW.md`, `CHANGELOG.md` pushed & PR opened | `Pending` |
+| **W1-01** | Initialize GitHub repo (`main` baseline docs + `.gitignore`) | Antigravity | `main` | `main` pushed with `README.md`, `ARCHITECTURE.md`, `API_CONTRACT.md`, `TASK_TRACKER.md`, `.gitignore` | `Done` |
+| **W1-02** | Organize project directory structure & Week 1 planning docs | Antigravity | `feat/week1-planning` | Folder layout, `.env.example`, `docs/PROJECT_PLAN.md`, `docs/ENVIRONMENT_SETUP.md`, `docs/TUSIMPLE_DATA_FLOW.md`, `CHANGELOG.md` pushed & PR opened | `Done` |
 | **W1-03** | Verify Python (3.11/3.12 vs 3.14), PyTorch, CUDA (Quadro T2000), OpenCV, ONNX Runtime | Codex | `feat/week1-ml-pipeline` | `torch`, `cv2`, `onnxruntime` import cleanly; CUDA detects Quadro T2000; `requirements.txt` pinned | `Pending` |
 | **W1-04** | Implement TuSimple dataset loader, preprocessing & deterministic `train`/`val`/`test` splits | Codex | `feat/week1-ml-pipeline` | Parses TuSimple JSONs, generates split manifests, saves visual overlay sanity-check images, passes `pytest` | `Pending` |
 | **W1-05** | Implement separated evaluators: `tusimple_eval.py` (official `Accuracy`, `FP`, `FN`) & `mask_eval.py` (supplementary `F1`, `Precision`, `Recall`, `FP`, `FN`) | Codex | `feat/week1-ml-pipeline` | Unit tests pass on perfect, shifted, empty, and noisy synthetic predictions | `Pending` |
