@@ -2,6 +2,13 @@
 
 All notable changes to this project will be documented in this file.
 
+## [0.2.0] - 2026-12-14
+### Added
+- Built React + TypeScript + Vite frontend (`frontend/src/`) integrated with the Week 3 FastAPI backend (`API_CONTRACT.md` v0.2.0).
+- Added Mode A Live Camera Monitoring (`LiveCameraPanel`) with built-in and external USB camera selection, permission/disconnect handling, and single-in-flight `WS /ws/live` streaming.
+- Added Mode B Video Upload & Learner Report (`VideoUploadPanel`) with client-side validation, session polling, annotated video playback, breach event timeline, and JSON/CSV downloads.
+- Added `ModelInfoPanel`, `LaneStatusBadge`, `OffsetGauge`, and `Vitest` UI unit/component tests (`6 passed`).
+
 ## [Unreleased] — ML Week 1 pipeline
 ### Added
 - Added a TuSimple JSONL loader, path-safe image loading/resizing, lane overlay rendering, and deterministic clip-grouped train/validation/test manifests.
