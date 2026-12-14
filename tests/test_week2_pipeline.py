@@ -62,3 +62,8 @@ def test_official_dataset_runtime_sequence():
     assert score["images"]==2
     assert score["accuracy"]==0.5
     assert score["false_negatives"]==0.5
+
+def test_official_dataset_variable_row_anchors():
+    gt=[[[100,120,140]],[[200,220]]]
+    score=evaluate_dataset(gt,gt,h_samples=[[200,300,400],[240,360]])
+    assert score["images"]==2 and score["accuracy"]==1.0

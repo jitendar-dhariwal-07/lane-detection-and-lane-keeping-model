@@ -55,7 +55,7 @@ def loss_for(output, targets, col_targets=None, existence_weight=1.0, mean_weigh
 
 @torch.inference_mode()
 def validate(model, loader, device, cfg, limit=0):
-    model.eval(); totals=[]; gt=[]; pred=[]; mask_counts={"fp":0,"fn":0,"pred":0,"gt":0,"tp":0}
+    model.eval(); totals=[]; gt=[]; pred=[]; h_samples_list=[]; mask_counts={"fp":0,"fn":0,"pred":0,"gt":0,"tp":0}
     for i,(images,targets,col_targets) in enumerate(loader):
         if limit and i>=limit: break
         images=images.to(device); out=model(images); loss,_=loss_for(out,targets,col_targets)
@@ -76,6 +76,7 @@ def validate(model, loader, device, cfg, limit=0):
                     rowxs.append(int(x[j,row,lane_i]) if ex[j,row,lane_i] else -2)
                 guesses.append(rowxs)
             gt.append(labels); pred.append(guesses)
+            h_samples_list.append(ann.h_samples)
             gt_mask=np.zeros((720,1280),np.uint8); pred_mask=np.zeros_like(gt_mask)
             for lane in labels:
                 pts=np.asarray([(x,y) for x,y in zip(lane,ann.h_samples) if x>=0],np.int32)
@@ -86,7 +87,7 @@ def validate(model, loader, device, cfg, limit=0):
             m=evaluate_masks(gt_mask,pred_mask,tolerance_px=3).to_dict()
             for k,source in (("fp","false_positives"),("fn","false_negatives"),("pred","predicted_pixels"),("gt","ground_truth_pixels"),("tp","true_positives")):
                 mask_counts[k]+=m[source]
-    score=evaluate_dataset(gt,pred,h_samples=loader.dataset.rows[0].h_samples) if gt else {"accuracy":0,"false_positives":0,"false_negatives":0,"images":0}
+    score=evaluate_dataset(gt,pred,h_samples=h_samples_list) if gt else {"accuracy":0,"false_positives":0,"false_negatives":0,"images":0}
     precision=mask_counts["tp"]/mask_counts["pred"] if mask_counts["pred"] else (1.0 if not mask_counts["gt"] else 0.0)
     recall=mask_counts["tp"]/mask_counts["gt"] if mask_counts["gt"] else (1.0 if not mask_counts["pred"] else 0.0)
     f1=2*precision*recall/(precision+recall) if precision+recall else 0.0
