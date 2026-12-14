@@ -1,0 +1,15 @@
+Python: 3.14.3 (C:\Users\HP\OneDrive\Desktop\Lane detection & Lane keeping\.venv\Scripts\python.exe)
+torch: 2.15.0+cu132 [import OK]
+torchvision: 0.29.2+cu132 [import OK]
+opencv-python-headless: 5.1.0.95 [import OK]
+numpy: 2.5.5 [import OK]
+scipy: 1.17.0 [import OK]
+onnxruntime: 1.32.0 [import OK]
+fastapi: 0.138.0 [import OK]
+uvicorn: 0.40.0 [import OK]
+pytest: 9.2.0 [import OK]
+ONNX Runtime providers: ['AzureExecutionProvider', 'CPUExecutionProvider']
+PyTorch CUDA build: 13.2
+CUDA available: True
+GPU: Quadro T2000 with Max-Q Design
+Tensor smoke test: PASS on cuda (shape=(32, 32), checksum=16760832.0)

@@ -1,0 +1,10 @@
+# Selected project pins for Python 3.14 x64 / Windows; complete-install smoke test pending.
+torch==2.15.0+cu132
+torchvision==0.29.2+cu132
+opencv-python-headless==5.1.0.95
+numpy==2.5.5
+scipy==1.17.0
+onnxruntime==1.32.0
+fastapi==0.138.0
+uvicorn==0.40.0
+pytest==9.2.0

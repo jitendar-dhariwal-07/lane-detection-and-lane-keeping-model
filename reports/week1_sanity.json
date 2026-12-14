@@ -1,0 +1,24 @@
+{
+  "kind": "synthetic_pipeline_sanity_only",
+  "note": "No trained model or labelled TuSimple validation set was available; these are deterministic evaluator fixtures, not model performance.",
+  "tusimple_eval": {
+    "accuracy": 1.0,
+    "false_positives": 0.3333333333333333,
+    "false_negatives": 0.0,
+    "matched_lanes": 2,
+    "predicted_lanes": 3,
+    "ground_truth_lanes": 2,
+    "correct_points": 8.0,
+    "requested_points": 8
+  },
+  "supplementary_mask_eval": {
+    "precision": 0.8838146406984554,
+    "recall": 1.0,
+    "f1": 0.938324420677362,
+    "false_positives": 519,
+    "false_negatives": 0,
+    "true_positives": 3948,
+    "predicted_pixels": 4467,
+    "ground_truth_pixels": 3948
+  }
+}

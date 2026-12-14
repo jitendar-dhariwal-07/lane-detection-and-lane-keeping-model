@@ -29,8 +29,8 @@ pnpm-debug.log*
 credentials.json
 
 # Datasets (keep large raw data out of Git and OneDrive sync)
-data/
-datasets/
+/data/
+/datasets/
 ml/datasets/raw/
 ml/datasets/processed/
 *.tar.gz
