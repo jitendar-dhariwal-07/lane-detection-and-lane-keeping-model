@@ -1,6 +1,6 @@
 # API Contract
 
-**Version:** 0.1.0 (Week 1 Baseline)  
+**Version:** 0.2.0 (Week 3 lane keeping demo)
 **Backend Base URL (Local):** `http://localhost:8000`  
 **WebSocket URL (Local):** `ws://localhost:8000`
 
@@ -146,3 +146,12 @@ JSON metadata + base64 JPEG (or binary frame with JSON header; finalized in Week
 }
 ```
 Allowed `status` values: `MAINTAINING`, `DRIFTING_LEFT`, `DRIFTING_RIGHT`, `BREACH_LEFT`, `BREACH_RIGHT`, `UNAVAILABLE`.
+
+### Week 3 semantics and limits
+- `normalized_offset = (image_center_x - lane_center_x) / (lane_width_px / 2)`. Positive means the image center/vehicle proxy lies to the right of the estimated lane center; approximately -1/+1 reaches the left/right boundary.
+- Missing, off-frame, or low-confidence lane pairs return `UNAVAILABLE` and a null offset; no coordinates are fabricated.
+- Default drift/breach/release thresholds are 0.20/0.65/0.55. They are demonstration settings, not calibrated physical distances or safety limits.
+- The live endpoint accepts one connected stream at a time and one JSON frame packet at a time, with base64 JPEG bytes limited to 5 MB and image dimensions limited to 3840×2160. Clients should keep one request in flight.
+- The upload service accepts `.mp4`, `.avi`, `.mov`, `.webm`, enforces `MAX_UPLOAD_MB` (default 200 MB), and processes one video job at a time. A concurrent upload receives `429`. Requests are streamed to disk with bounded chunks; input video frames are limited to 3840×2160.
+- Reports can be downloaded as JSON from `/api/sessions/{id}/report` or as a breach-event CSV from `/api/sessions/{id}/report.csv`. CSV columns are event id, direction, start/end frame and seconds, duration, and peak signed offset.
+- Validation metrics shown in `/api/model/info` and session reports refer to the Week 2 validation split only. Official TuSimple metrics and supplementary mask metrics remain separate.

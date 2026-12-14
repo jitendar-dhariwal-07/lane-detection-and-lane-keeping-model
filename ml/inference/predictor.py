@@ -26,6 +26,11 @@ class LanePredictor:
 
     @torch.inference_mode()
     def predict(self, image):
+        lanes, _, elapsed = self.predict_with_confidence(image)
+        return lanes, elapsed
+
+    @torch.inference_mode()
+    def predict_with_confidence(self, image):
         x, original = self.preprocess(image)
         if self.device.type == "cuda": torch.cuda.synchronize(self.device)
         start=time.perf_counter(); out=self.model(x)
@@ -34,16 +39,21 @@ class LanePredictor:
         loc=out["loc_row"].softmax(1)
         bins=torch.arange(self.config["num_grid"],device=self.device,dtype=loc.dtype).view(1,-1,1,1)
         xs=(loc*bins).sum(1)[0].cpu().numpy()*self.config["input_width"]/self.config["num_grid"]
-        exists=out["exist_row"].softmax(1)[0,1].cpu().numpy() >= self.threshold
+        existence=out["exist_row"].softmax(1)[0,1].cpu().numpy()
+        exists=existence >= self.threshold
         lanes=[]
+        lane_confidence=[]
         for lane_i in range(self.config["num_lanes"]):
             pts=[]
             for row_i,y in enumerate(ROW_ANCHORS):
                 xval=xs[row_i,lane_i]
                 pts.append([int(round(xval*original[0]/self.config["input_width"])),
                             int(round(y*original[1]/self.config["input_height"]))] if exists[row_i,lane_i] else [-2,-2])
-            if sum(x>=0 for x,_ in pts)>=2: lanes.append(pts)
-        return lanes, elapsed
+            valid = [existence[row_i, lane_i] for row_i, (px, _) in enumerate(pts) if px >= 0]
+            if len(valid)>=2:
+                lanes.append(pts)
+                lane_confidence.append(float(np.mean(valid)))
+        return lanes, lane_confidence, elapsed
 
     def annotate(self, image):
         lanes,ms=self.predict(image); out=image.copy()
