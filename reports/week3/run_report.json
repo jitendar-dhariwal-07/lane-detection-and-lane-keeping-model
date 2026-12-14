@@ -1,0 +1,89 @@
+{
+  "note": "Actual Week 2 checkpoint inference; this is a pipeline demonstration, not a new accuracy evaluation.",
+  "checkpoint": "C:\\datasets\\tusimple\\runs\\week2_refined\\best.pt",
+  "source_video": "C:\\datasets\\tusimple\\video_smoke_source.mp4",
+  "video_output": "reports\\week3\\week3_annotated.mp4",
+  "frames": 20,
+  "source_fps": 30.0,
+  "valid_lane_frames": 20,
+  "breach_frames": 0,
+  "lane_keeping_pct_over_valid_frames": 100.0,
+  "breach_count": 0,
+  "breach_events": [],
+  "model_mean_latency_ms": 13.504979998106137,
+  "end_to_end_fps": 17.715309659232357,
+  "offset_definition": "(image_center_x - lane_center_x) / (lane_width_px / 2); positive means right of lane center",
+  "thresholds": {
+    "drift": 0.2,
+    "breach": 0.65,
+    "release": 0.55,
+    "meaning": "demo thresholds; not safety standards"
+  },
+  "selected_validation_examples": [
+    {
+      "source": "reports\\week2\\examples\\failure_01.jpg",
+      "annotated": "reports\\week3\\examples\\failure_01_week3.jpg",
+      "status": "MAINTAINING",
+      "offset": 0.09320695102685624,
+      "confidence": 0.9025359749794006,
+      "latency_ms": 313.35070001659915
+    },
+    {
+      "source": "reports\\week2\\examples\\failure_02.jpg",
+      "annotated": "reports\\week3\\examples\\failure_02_week3.jpg",
+      "status": "MAINTAINING",
+      "offset": 0.1329479768786127,
+      "confidence": 0.8143563866615295,
+      "latency_ms": 15.054500021506101
+    },
+    {
+      "source": "reports\\week2\\examples\\failure_03.jpg",
+      "annotated": "reports\\week3\\examples\\failure_03_week3.jpg",
+      "status": "BREACH_LEFT",
+      "offset": -0.653276955602537,
+      "confidence": 0.8251411020755768,
+      "latency_ms": 10.79489995026961
+    },
+    {
+      "source": "reports\\week2\\examples\\strong_04.jpg",
+      "annotated": "reports\\week3\\examples\\strong_04_week3.jpg",
+      "status": "MAINTAINING",
+      "offset": 0.016781540305664044,
+      "confidence": 0.7547184228897095,
+      "latency_ms": 11.26480003586039
+    },
+    {
+      "source": "reports\\week2\\examples\\strong_05.jpg",
+      "annotated": "reports\\week3\\examples\\strong_05_week3.jpg",
+      "status": "MAINTAINING",
+      "offset": -0.0715900527505651,
+      "confidence": 0.8078863322734833,
+      "latency_ms": 11.160000052768737
+    },
+    {
+      "source": "reports\\week2\\examples\\strong_06.jpg",
+      "annotated": "reports\\week3\\examples\\strong_06_week3.jpg",
+      "status": "MAINTAINING",
+      "offset": -0.1451003198604245,
+      "confidence": 0.8070702254772186,
+      "latency_ms": 11.596800002735108
+    }
+  ],
+  "failure_case_analysis": {
+    "curved_road": "failure_01 from the Week 2 validation examples; curved-road lane assignment was already identified as unstable.",
+    "shadow_and_vehicles": "failure_02 from the Week 2 validation examples; shadow and vehicle occlusion produce jagged lane predictions.",
+    "incorrect_lane_assignment": "failure_03 produced BREACH_LEFT at offset -0.653, but visual review shows poor/interchange lane assignments; treat this as a false demo breach, not ground truth vehicle position.",
+    "glare_and_faded_markings": "not represented clearly in the available selected validation samples; behavior remains unverified.",
+    "missing_lanes": "geometry reports UNAVAILABLE when no confident lane pair brackets image center; no coordinate is substituted.",
+    "occlusions": "confidence and geometry checks reduce invalid pairs but do not prevent a confident incorrect lane pair; see failure_03_week3.jpg."
+  },
+  "resource_usage": {
+    "system": {
+      "total_ram_gb": 15.78,
+      "available_ram_gb": 1.37,
+      "memory_load_pct": 91
+    },
+    "cuda_peak_allocated_mb": 766.4,
+    "cuda_peak_reserved_mb": 822.0
+  }
+}
