@@ -12,6 +12,7 @@ from torch.utils.data import Dataset
 from ml.datasets.tusimple import parse_annotation, resolve_image
 
 ROW_ANCHORS = tuple(range(64, 288, 4))  # official UFLDv2 TuSimple anchors (288 px canvas)
+COL_ANCHORS = tuple(np.linspace(0, 1279, 41).round().astype(int))
 
 
 def annotation_to_targets(example, *, width=800, height=288, num_grid=100, num_lanes=4):
@@ -39,6 +40,23 @@ def annotation_to_targets(example, *, width=800, height=288, num_grid=100, num_l
     return target
 
 
+def annotation_to_col_targets(example, *, height=288, num_grid=100, num_lanes=4):
+    """Convert TuSimple lane samples into UFLDv2 horizontal-anchor y bins."""
+    target=np.full((len(COL_ANCHORS),num_lanes),num_grid,dtype=np.int64)
+    for lane_i,lane in enumerate(example.lanes[:num_lanes]):
+        pairs=sorted((x,y) for x,y in zip(lane,example.h_samples) if x>=0)
+        if len(pairs)<2: continue
+        xs=np.asarray([p[0] for p in pairs],np.float32)
+        ys=np.asarray([p[1] for p in pairs],np.float32)
+        unique,indices=np.unique(xs,return_index=True); ys=ys[indices]
+        if len(unique)<2: continue
+        vals=np.interp(COL_ANCHORS,unique,ys,left=np.nan,right=np.nan)*height/720.0
+        for col_i,y in enumerate(vals):
+            if np.isfinite(y) and 0<=y<height:
+                target[col_i,lane_i]=min(num_grid-1,int(y/height*num_grid))
+    return target
+
+
 class TuSimpleRowDataset(Dataset):
     def __init__(self, root, manifest, *, width=800, height=288, num_grid=100, augment=False):
         self.root, self.width, self.height = Path(root), width, height
@@ -59,11 +77,13 @@ class TuSimpleRowDataset(Dataset):
             raise FileNotFoundError(resolve_image(self.root, ex))
         image = cv2.cvtColor(cv2.resize(image, (self.width, self.height)), cv2.COLOR_BGR2RGB)
         target = annotation_to_targets(ex, width=self.width, height=self.height, num_grid=self.num_grid)
+        col_target = annotation_to_col_targets(ex,height=self.height,num_grid=self.num_grid)
         if self.augment and np.random.random() < 0.5:
             image = image[:, ::-1].copy()
             present = target != self.num_grid
             target = np.where(present, self.num_grid - 1 - target, target)[:, ::-1].copy()
+            col_target=col_target[::-1,::-1].copy()
         # Official ImageNet normalization used by UFLDv2 training transforms.
         image = image.astype(np.float32) / 255.0
         image = (image - np.array([0.485,0.456,0.406],np.float32)) / np.array([0.229,0.224,0.225],np.float32)
-        return torch.from_numpy(image.transpose(2,0,1).copy()), torch.from_numpy(target)
+        return torch.from_numpy(image.transpose(2,0,1).copy()), torch.from_numpy(target), torch.from_numpy(col_target)

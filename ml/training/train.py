@@ -18,24 +18,47 @@ def seed_everything(seed):
     if torch.cuda.is_available(): torch.cuda.manual_seed_all(seed)
     torch.backends.cudnn.benchmark=False; torch.backends.cudnn.deterministic=True
 
-def loss_for(output, targets, weight=.2):
-    # Each lane/row is an independent grid classification; absent points train
-    # the corresponding existence head and are excluded from location loss.
-    target=targets.to(output["loc_row"].device)
-    valid=target < output["loc_row"].shape[1]
-    logits=output["loc_row"].permute(0,2,3,1)
-    safe_target=target.masked_fill(~valid,0)
-    loc=F.cross_entropy(logits.reshape(-1,logits.shape[-1]),safe_target.reshape(-1),reduction="none")
-    loc=(loc.reshape_as(target)*valid).sum()/valid.sum().clamp_min(1)
-    exists=F.cross_entropy(output["exist_row"].permute(0,2,3,1).reshape(-1,2),valid.long().reshape(-1))
-    return loc+weight*exists, {"location":float(loc.detach()),"existence":float(exists.detach())}
+def _focal_anchor_loss(logits,target,num_grid):
+    target=target.to(logits.device); valid=target<num_grid
+    safe=target.masked_fill(~valid,0)
+    scores=logits.softmax(1); log_scores=F.log_softmax(logits,1)*(1-scores).square()
+    fused=torch.zeros_like(log_scores)
+    for offset,weight in ((0,.9),(-1,.05),(1,.05)):
+        bins=safe+offset
+        ok=valid & (bins>=0) & (bins<num_grid)
+        bins=bins.clamp(0,num_grid-1)
+        fused.scatter_add_(1,bins.unsqueeze(1),ok.unsqueeze(1).to(fused.dtype)*weight)
+    # The upstream soft focal target assigns the missing neighbor mass to the
+    # boundary class for targets at either end of the grid.
+    for edge in (0,num_grid-1):
+        edge_mask=valid & (safe==edge)
+        fused[:,edge:edge+1] += edge_mask.unsqueeze(1).to(fused.dtype)*.05
+    focal=-(fused*log_scores).sum(1)[valid].mean() if valid.any() else logits.sum()*0
+    grid=torch.arange(num_grid,device=logits.device,dtype=scores.dtype).view(1,-1,1,1)
+    expected=(scores*grid).sum(1)
+    mean=F.smooth_l1_loss(expected[valid],target[valid].to(expected.dtype)) if valid.any() else logits.sum()*0
+    return focal,mean,valid
+
+def loss_for(output, targets, col_targets=None, existence_weight=1.0, mean_weight=.05):
+    """Upstream-style soft focal, existence, and expected-grid mean losses."""
+    num_grid=output["loc_row"].shape[1]
+    row_loc,row_mean,row_valid=_focal_anchor_loss(output["loc_row"],targets,num_grid)
+    row_ext=F.cross_entropy(output["exist_row"].permute(0,2,3,1).reshape(-1,2),row_valid.long().reshape(-1))
+    total=row_loc+existence_weight*row_ext+mean_weight*row_mean
+    values={"row_location":float(row_loc.detach()),"row_mean":float(row_mean.detach()),"row_existence":float(row_ext.detach())}
+    if col_targets is not None:
+        col_loc,col_mean,col_valid=_focal_anchor_loss(output["loc_col"],col_targets,num_grid)
+        col_ext=F.cross_entropy(output["exist_col"].permute(0,2,3,1).reshape(-1,2),col_valid.long().reshape(-1))
+        total=total+col_loc+existence_weight*col_ext+mean_weight*col_mean
+        values.update({"col_location":float(col_loc.detach()),"col_mean":float(col_mean.detach()),"col_existence":float(col_ext.detach())})
+    return total,values
 
 @torch.inference_mode()
 def validate(model, loader, device, cfg, limit=0):
     model.eval(); totals=[]; gt=[]; pred=[]; mask_counts={"fp":0,"fn":0,"pred":0,"gt":0,"tp":0}
-    for i,(images,targets) in enumerate(loader):
+    for i,(images,targets,col_targets) in enumerate(loader):
         if limit and i>=limit: break
-        images=images.to(device); out=model(images); loss,_=loss_for(out,targets)
+        images=images.to(device); out=model(images); loss,_=loss_for(out,targets,col_targets)
         totals.append(float(loss))
         probs=out["loc_row"].softmax(1); bins=torch.arange(cfg["num_grid"],device=device).view(1,-1,1,1)
         x=(probs*bins).sum(1).round().long().cpu().numpy()*1280//cfg["num_grid"]
@@ -63,7 +86,7 @@ def validate(model, loader, device, cfg, limit=0):
             m=evaluate_masks(gt_mask,pred_mask,tolerance_px=3).to_dict()
             for k,source in (("fp","false_positives"),("fn","false_negatives"),("pred","predicted_pixels"),("gt","ground_truth_pixels"),("tp","true_positives")):
                 mask_counts[k]+=m[source]
-    score=evaluate_dataset(gt,pred) if gt else {"accuracy":0,"false_positives":0,"false_negatives":0,"images":0}
+    score=evaluate_dataset(gt,pred,h_samples=val.dataset.rows[0].h_samples) if gt else {"accuracy":0,"false_positives":0,"false_negatives":0,"images":0}
     precision=mask_counts["tp"]/mask_counts["pred"] if mask_counts["pred"] else (1.0 if not mask_counts["gt"] else 0.0)
     recall=mask_counts["tp"]/mask_counts["gt"] if mask_counts["gt"] else (1.0 if not mask_counts["pred"] else 0.0)
     f1=2*precision*recall/(precision+recall) if precision+recall else 0.0
@@ -91,10 +114,10 @@ def main():
     best=float("inf"); log=out/"training.jsonl"
     for epoch in range(1,cfg["epochs"]+1):
         model.train(); epoch_losses=[]; t=time.time()
-        for images,targets in train_loader:
+        for images,targets,col_targets in train_loader:
             images=images.to(device); optimizer.zero_grad(set_to_none=True)
             try:
-                with torch.autocast(device_type=device.type,enabled=amp.is_enabled()): loss,_=loss_for(model(images),targets,cfg["existence_loss_weight"])
+                with torch.autocast(device_type=device.type,enabled=amp.is_enabled()): loss,_=loss_for(model(images),targets,col_targets,cfg["existence_loss_weight"],cfg["mean_loss_weight"])
                 amp.scale(loss).backward(); amp.step(optimizer); amp.update(); epoch_losses.append(float(loss.detach()))
             except torch.cuda.OutOfMemoryError as exc:
                 optimizer.zero_grad(set_to_none=True); torch.cuda.empty_cache()

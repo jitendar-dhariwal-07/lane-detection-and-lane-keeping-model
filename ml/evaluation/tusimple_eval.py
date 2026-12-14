@@ -15,6 +15,7 @@ no-prediction result. See https://github.com/TuSimple/tusimple-benchmark/blob/ma
 from __future__ import annotations
 
 import math
+from numbers import Real
 from dataclasses import dataclass
 from typing import Sequence
 
@@ -111,7 +112,20 @@ def evaluate_dataset(ground_truth: Sequence[Sequence[Sequence[int]]],
     """Evaluate aligned images and macro-average official per-image metrics."""
     if len(ground_truth) != len(predictions):
         raise ValueError("ground-truth and prediction image counts differ")
-    results = [evaluate_image(g, p, **kwargs) for g, p in zip(ground_truth, predictions)]
+    runtime = kwargs.pop("runtime_ms", None)
+    hs = kwargs.pop("h_samples", None)
+    if runtime is not None and not isinstance(runtime, Real):
+        if len(runtime) != len(ground_truth):
+            raise ValueError("runtime_ms sequence must align with images")
+        runtimes = runtime
+    else:
+        runtimes = [runtime] * len(ground_truth)
+    if hs is not None and len(ground_truth) and len(hs) == len(ground_truth) and hs and isinstance(hs[0], (list, tuple)):
+        h_per_image = hs
+    else:
+        h_per_image = [hs] * len(ground_truth)
+    results = [evaluate_image(g, p, h_samples=ys, runtime_ms=rt, **kwargs)
+               for g, p, ys, rt in zip(ground_truth, predictions, h_per_image, runtimes)]
     n = len(results)
     avg = lambda key: sum(getattr(r, key) for r in results) / n if n else 0.0
     return {"accuracy": avg("accuracy"), "false_positives": avg("false_positives"),

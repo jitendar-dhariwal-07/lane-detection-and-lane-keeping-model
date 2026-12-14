@@ -24,17 +24,24 @@ class UFLDv2ResNet18(nn.Module):
         self.backbone.fc = nn.Identity()
         self.backbone.avgpool = nn.Identity()
         # Preserve the upstream final feature map before its average-pooling stage.
-        self.backbone_features = nn.Sequential(self.backbone.conv1, self.backbone.bn1,
-            self.backbone.relu, self.backbone.maxpool, self.backbone.layer1,
-            self.backbone.layer2, self.backbone.layer3, self.backbone.layer4)
         flat = (input_height // 32) * (input_width // 32) * 8
         self.pool = nn.Conv2d(512, 8, kernel_size=1)
         self.cls = nn.Sequential(nn.Linear(flat, 2048), nn.ReLU(),
             nn.Linear(2048, num_grid*num_row*num_lanes + num_grid*num_col*num_lanes
                       + 2*num_row*num_lanes + 2*num_col*num_lanes))
+        for module in self.cls.modules():
+            if isinstance(module, nn.Linear):
+                nn.init.normal_(module.weight, mean=0.0, std=0.01)
 
     def forward(self, x: torch.Tensor) -> dict[str, torch.Tensor]:
-        features = self.pool(self.backbone_features(x)).flatten(1)
+        x = self.backbone.conv1(x)
+        x = self.backbone.bn1(x)
+        x = self.backbone.relu(x)
+        x = self.backbone.maxpool(x)
+        x = self.backbone.layer1(x)
+        x = self.backbone.layer2(x)
+        x = self.backbone.layer3(x)
+        features = self.pool(self.backbone.layer4(x)).flatten(1)
         out = self.cls(features)
         a = self.num_grid*self.num_row*self.num_lanes
         b = self.num_grid*self.num_col*self.num_lanes
@@ -56,6 +63,10 @@ def load_checkpoint(path, *, device="cpu"):
     payload = torch.load(path, map_location=device, weights_only=False)
     cfg = payload["config"]
     model = UFLDv2ResNet18(**{k: cfg[k] for k in ("num_row", "num_col", "num_grid", "num_lanes", "input_height", "input_width", "pretrained_backbone")})
-    model.load_state_dict(payload["model"])
+    current_keys = set(model.state_dict())
+    # Earlier checkpoints contained duplicate aliases for the ResNet feature
+    # layers. Keep loading those compatible checkpoints while saving a compact
+    # canonical state dict from this implementation onward.
+    model.load_state_dict({k: v for k, v in payload["model"].items() if k in current_keys})
     model.to(device).eval()
     return model, payload

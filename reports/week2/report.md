@@ -9,16 +9,16 @@ Implementation is in progress. The public TuSimple Kaggle mirror is downloading 
 - UFLDv2-style parsing head with ResNet-18, using the upstream 56 TuSimple row anchors on an 800×288 input.
 - Architecture source: [cfzd/Ultra-Fast-Lane-Detection-v2](https://github.com/cfzd/Ultra-Fast-Lane-Detection-v2), MIT license.
 - Initialization uses an ImageNet pretrained ResNet-18 backbone when enabled. The upstream TuSimple lane checkpoint is not used; validation comes from a reproducible split of the mirror's training labels.
-- Adaptations: upstream `get_model` hard-codes CUDA; this implementation selects CUDA/CPU at runtime. The output remains row and column anchor logits. The current supervised loss uses row-anchor grid/existence targets; this is a Week 2 baseline adaptation and needs upstream parity review before claiming full reproduction.
+- Adaptations: upstream `get_model` hard-codes CUDA; this implementation selects CUDA/CPU at runtime. The input canvas follows the Week 1/API contract at 800×288, while the upstream TuSimple config uses a 320-pixel training height/crop setup. Training uses row and column anchor targets, the upstream soft focal/existence/mean-loss family, and omits the upstream optional relation regularizers (configured at zero in the official TuSimple config).
 - CUDA matrix compute smoke test passed on Quadro T2000 during environment verification. Training batch size 2; AMP disabled by default. ONNX Runtime has no CUDA execution provider in the verified environment.
 
 ## Dataset
 
-Source: public Kaggle mirror `manideep1108/tusimple`; archive URL and version/size to be recorded when download completes. Only the supplied training split is to be extracted and split into train/validation/test manifests. The supplied test split is excluded from all reported metrics.
+Source: public Kaggle mirror `manideep1108/tusimple`, downloaded from `https://www.kaggle.com/api/v1/datasets/download/manideep1108/tusimple`. Archive size: 23,235,794,837 bytes. Extracted only `TUSimple/train_set/` (78,936 files; 12,268,281,935 uncompressed bytes) to `C:\datasets\tusimple\extracted\TUSimple\train_set`; all mirror test files/labels were excluded. The three supplied training label JSONL files contain 3,626 labeled examples. Seed 42 grouped split: train 2,900; validation 362; reserved train-source test 364. The official mirror test set was not used. Annotation SHA-256: `8830d19b7db3c30fb37781695084466ae438ee51f6d808f6772016da0be0eb5e`.
 
 ## Results
 
-Pending actual training. Add split manifest fingerprint/counts, checkpoint path, official TuSimple Accuracy/FP/FN, supplementary mask Precision/Recall/F1/FP/FN where run, thresholds and runtime after evaluation.
+An exploratory one-epoch run completed with an earlier row-only loss and provisional coordinate handling; its epoch log is retained as an experiment and is not the final checkpoint. A refined run using the verified row/column target conversion and official-style losses is being trained. Final report metrics will come from the measured single-image validation evaluator with the actual `h_samples` and runtime threshold.
 
 ## Reproduction
 
