@@ -23,7 +23,20 @@ describe('validateVideoFile', () => {
 
 describe('App UI (mocked API & camera)', () => {
   beforeEach(() => {
+    vi.unstubAllGlobals();
     vi.restoreAllMocks();
+    window.sessionStorage.clear();
+    window.sessionStorage.setItem('laneguard-intro-seen', 'true');
+    vi.stubGlobal('matchMedia', vi.fn((query: string) => ({
+      matches: false,
+      media: query,
+      onchange: null,
+      addEventListener: vi.fn(),
+      removeEventListener: vi.fn(),
+      addListener: vi.fn(),
+      removeListener: vi.fn(),
+      dispatchEvent: vi.fn(() => true),
+    })));
     vi.stubGlobal(
       'fetch',
       vi.fn(async (input: RequestInfo | URL) => {
@@ -35,25 +48,6 @@ describe('App UI (mocked API & camera)', () => {
               model_loaded: true,
               runtime: 'pytorch-cuda',
               device: 'NVIDIA Quadro T2000',
-            }),
-            { status: 200 },
-          );
-        }
-        if (url.endsWith('/api/model/info')) {
-          return new Response(
-            JSON.stringify({
-              name: 'UFLDv2-ResNet18',
-              version: '0.2.0',
-              dataset: 'TuSimple',
-              input_size: [288, 800],
-              runtime: 'pytorch-cuda',
-              metrics: {
-                tusimple_accuracy: 0.7196,
-                tusimple_fp: 0.2132,
-                tusimple_fn: 0.239,
-                mask_f1: 0.5464,
-              },
-              limitations: ['Uncalibrated monocular offset'],
             }),
             { status: 200 },
           );
@@ -128,9 +122,15 @@ describe('App UI (mocked API & camera)', () => {
     });
   });
 
-  it('renders backend health, non-autonomous disclaimer, and camera list', async () => {
+  it('renders product header, backend health, and camera list', async () => {
     render(<App />);
     expect(screen.getByText(/does not control the vehicle/i)).toBeInTheDocument();
+    expect(screen.queryByText(/APSI Project 3/i)).not.toBeInTheDocument();
+    expect(screen.getByRole('heading', { level: 1 })).toHaveTextContent('LaneGuard');
+    expect(screen.getByRole('heading', { level: 1 }).querySelector('.hero-highlight')).toHaveTextContent('Guard');
+    expect(screen.getAllByRole('tab')).toHaveLength(2);
+    expect(screen.queryByRole('tab', { name: /Model.*Limits|Reference/i })).not.toBeInTheDocument();
+    expect(screen.queryByText(/Backend Work and Prototype|Documented Limitations/i)).not.toBeInTheDocument();
     await waitFor(() => {
       expect(screen.getByTestId('backend-health')).toHaveTextContent('pytorch-cuda');
     });
@@ -149,11 +149,11 @@ describe('App UI (mocked API & camera)', () => {
     });
   });
 
-  it('handles video upload, progress, breach timeline, and model info tab', async () => {
+  it('handles video upload, progress, and breach timeline', async () => {
     const user = userEvent.setup();
     render(<App />);
 
-    await user.click(screen.getByRole('button', { name: /Mode B: Video Upload/i }));
+    await user.click(screen.getByRole('tab', { name: /Mode B: Video Upload/i }));
     const fileInput = screen.getByLabelText(/Upload driving video/i);
     const validFile = new File([new Uint8Array(512)], 'sample.mp4', { type: 'video/mp4' });
     await user.upload(fileInput, validFile);
@@ -169,8 +169,36 @@ describe('App UI (mocked API & camera)', () => {
       expect.stringContaining('/api/sessions/sess_ui_test/report.csv'),
     );
 
-    await user.click(screen.getByRole('button', { name: /Model Info & Limits/i }));
-    expect(screen.getByText('UFLDv2-ResNet18')).toBeInTheDocument();
-    expect(screen.getByText('0.7196')).toBeInTheDocument();
+  });
+
+  it('plays the intro once, can skip it, and can replay without navigating away', async () => {
+    window.sessionStorage.removeItem('laneguard-intro-seen');
+    const user = userEvent.setup();
+    render(<App />);
+
+    expect(screen.getByRole('dialog', { name: /laneguard introduction/i })).toBeInTheDocument();
+    expect(window.sessionStorage.getItem('laneguard-intro-seen')).toBe('true');
+    await user.click(screen.getByRole('button', { name: /skip intro/i }));
+    expect(screen.queryByRole('dialog', { name: /laneguard introduction/i })).not.toBeInTheDocument();
+
+    await user.click(screen.getByRole('tab', { name: /Mode B: Video Upload/i }));
+    expect(screen.queryByRole('dialog', { name: /laneguard introduction/i })).not.toBeInTheDocument();
+    await user.click(screen.getByRole('button', { name: /replay intro/i }));
+    expect(screen.getByRole('dialog', { name: /laneguard introduction/i })).toBeInTheDocument();
+  });
+
+  it('skips the cinematic intro for reduced motion while keeping replay accessible', async () => {
+    window.sessionStorage.removeItem('laneguard-intro-seen');
+    vi.stubGlobal('matchMedia', vi.fn((query: string) => ({
+      matches: query.includes('prefers-reduced-motion'), media: query, onchange: null,
+      addEventListener: vi.fn(), removeEventListener: vi.fn(), addListener: vi.fn(),
+      removeListener: vi.fn(), dispatchEvent: vi.fn(() => true),
+    })));
+    const user = userEvent.setup();
+    render(<App />);
+    expect(screen.queryByRole('dialog', { name: /laneguard introduction/i })).not.toBeInTheDocument();
+    await user.click(screen.getByRole('button', { name: /replay intro/i }));
+    expect(screen.getByRole('dialog', { name: /laneguard introduction/i })).toBeInTheDocument();
+    await user.click(screen.getByRole('button', { name: /skip intro/i }));
   });
 });

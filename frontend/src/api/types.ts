@@ -13,21 +13,6 @@ export interface HealthResponse {
   device: string;
 }
 
-export interface ModelInfoResponse {
-  name: string;
-  version: string;
-  dataset: string;
-  input_size: [number, number];
-  runtime: string;
-  metrics: {
-    tusimple_accuracy: number | null;
-    tusimple_fp: number | null;
-    tusimple_fn: number | null;
-    mask_f1: number | null;
-  };
-  limitations: string[];
-}
-
 export interface VideoAnalyzeResponse {
   session_id: string;
   status: string;
@@ -79,8 +64,8 @@ export interface LiveFrameRequest {
 }
 
 export interface LiveResultMessage {
-  type: 'result' | 'error';
-  seq?: number;
+  type: 'result';
+  seq: number;
   status: LaneStatus;
   normalized_offset: number | null;
   left_lane: Array<[number, number]>;
@@ -91,5 +76,15 @@ export interface LiveResultMessage {
   latency_ms: number;
   measured_fps: number;
   annotated_b64?: string | null;
+  confidence?: number | null;
+  events?: BreachEvent[];
+}
+
+export interface LiveErrorMessage {
+  type: 'error';
+  seq?: number;
+  error?: string;
   detail?: string;
 }
+
+export type LiveServerMessage = LiveResultMessage | LiveErrorMessage;

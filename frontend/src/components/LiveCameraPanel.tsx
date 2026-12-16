@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { DEFAULT_LIVE_FPS, getLiveWsUrl } from '../api/client';
-import type { LiveFrameRequest, LiveResultMessage } from '../api/types';
+import type { LiveFrameRequest, LiveResultMessage, LiveServerMessage } from '../api/types';
 import { LaneStatusBadge } from './LaneStatusBadge';
 import { OffsetGauge } from './OffsetGauge';
 
@@ -143,9 +143,9 @@ export function LiveCameraPanel() {
     ws.onmessage = (event) => {
       inFlightRef.current = false;
       try {
-        const msg = JSON.parse(event.data) as LiveResultMessage;
+        const msg = JSON.parse(event.data) as LiveServerMessage;
         if (msg.type === 'error') {
-          setErrorMsg(msg.detail || 'Backend returned a live inference error.');
+          setErrorMsg(msg.error || msg.detail || 'Backend returned a live inference error.');
           return;
         }
         setLatestResult(msg);
