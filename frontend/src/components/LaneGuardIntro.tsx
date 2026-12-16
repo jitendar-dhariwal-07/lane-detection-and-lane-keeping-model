@@ -54,13 +54,13 @@ export function LaneGuardIntro({ onSkip }: LaneGuardIntroProps) {
 
       <div className="intro-car" aria-hidden="true">
         <svg viewBox="0 0 176 82" role="presentation">
-          <path d="M27 48 38 24c3-7 9-11 17-11h59c8 0 14 4 18 11l12 24 10 5v17H20V53z" fill="#50121F" stroke="#BD96A1" strokeWidth="3" />
-          <path d="m46 27 8-9h59l10 18H39z" fill="#F4ECDF" stroke="#BD96A1" strokeWidth="2" />
-          <path d="M84 19v18M31 47h112M20 59h-8m152 0h-8" fill="none" stroke="#BD96A1" strokeWidth="3" strokeLinecap="round" />
-          <circle className="intro-wheel" cx="48" cy="68" r="11" fill="#50121F" stroke="#BD96A1" strokeWidth="4" />
-          <circle className="intro-wheel" cx="132" cy="68" r="11" fill="#50121F" stroke="#BD96A1" strokeWidth="4" />
-          <circle cx="48" cy="68" r="3" fill="#F4ECDF" /><circle cx="132" cy="68" r="3" fill="#F4ECDF" />
-          <path d="M147 45h12v7h-9z" fill="#BD96A1" />
+          <path d="M27 48 38 24c3-7 9-11 17-11h59c8 0 14 4 18 11l12 24 10 5v17H20V53z" fill="#38243F" stroke="#EACCE3" strokeWidth="3" />
+          <path d="m46 27 8-9h59l10 18H39z" fill="#FFF1F7" stroke="#EACCE3" strokeWidth="2" />
+          <path d="M84 19v18M31 47h112M20 59h-8m152 0h-8" fill="none" stroke="#FF984D" strokeWidth="3" strokeLinecap="round" />
+          <circle className="intro-wheel" cx="48" cy="68" r="11" fill="#38243F" stroke="#EACCE3" strokeWidth="4" />
+          <circle className="intro-wheel" cx="132" cy="68" r="11" fill="#38243F" stroke="#EACCE3" strokeWidth="4" />
+          <circle cx="48" cy="68" r="3" fill="#FFF1F7" /><circle cx="132" cy="68" r="3" fill="#FFF1F7" />
+          <path d="M147 45h12v7h-9z" fill="#FF984D" />
         </svg>
       </div>
 
