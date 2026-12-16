@@ -78,3 +78,15 @@ Recheck actual REST, WebSocket and video-upload endpoints against the checkpoint
 Full suite: **40 passed** in 30.58 seconds. One Starlette deprecation warning notes that its TestClient is moving from `httpx` to `httpx2`; it did not affect the result. Tests cover geometry/sign convention, confidence rejection, smoothing, event grouping, state hysteresis, streamed multipart limits, HTTP image/video/report/CSV routes, and WebSocket frame handling. The real-checkpoint API smoke run returned an actual WebSocket prediction, processed all 20 uploaded video frames, and retrieved JSON, CSV, and annotated video successfully.
 
 The model can still make high-confidence lane-assignment errors, as shown in `failure_03_week3.jpg`; monocular image offset is not a calibrated physical vehicle offset. No live camera device or frontend app was present. Glare/faded-marking behavior and real-device camera throughput remain unverified. Inference is sequential and works on CPU fallback, but performance will be lower on CPU.
+
+
+---
+
+## Frontend & System Integration (Antigravity — 2026-12-14)
+
+- **Frontend App (`frontend/src/`):** Implemented React + TypeScript + Vite dashboard (`App.tsx`, `LiveCameraPanel.tsx`, `VideoUploadPanel.tsx`, `ModelInfoPanel.tsx`, `LaneStatusBadge.tsx`, `OffsetGauge.tsx`, `api/client.ts`, `api/types.ts`) strictly aligned with `API_CONTRACT.md` v0.2.0.
+- **Mode A (Live Camera):** Supports built-in and external USB camera selection via `enumerateDevices()`, permission/disconnect error handling, Start/Stop/Reconnect controls, single-in-flight `WS /ws/live` frame streaming, and real backend-returned `measured_fps`, `latency_ms`, `normalized_offset`, and `status`.
+- **Mode B (Video Upload):** Validates `.mp4`, `.avi`, `.mov`, `.webm` (max 200 MB), handles `429` busy responses, polls `GET /api/sessions/{id}`, renders annotated video playback (`/video`), breach timeline cards, and JSON/CSV report downloads.
+- **Mocked UI Tests (`vitest`):** `6 passed` in `frontend/src/App.test.tsx`; TypeScript (`tsc -b`) and Vite production build (`vite build`) succeeded.
+- **Live Backend + Frontend Verification:** Verified `http://127.0.0.1:5173` (Vite), `http://127.0.0.1:8000/api/health` (`pytorch-cuda`, `model_loaded: true`), `/api/model/info`, CORS preflight for `http://localhost:5173`, and backend `pytest` (`40 passed`).
+- **Pending Manual Check:** Automated Chrome screenshot capture could not attach because Chrome remote debugging (`chrome://inspect/#remote-debugging`) was not enabled; live servers are ready at `http://localhost:5173` and `http://localhost:8000` for visual inspection and live camera testing.

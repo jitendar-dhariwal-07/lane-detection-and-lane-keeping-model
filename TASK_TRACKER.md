@@ -14,7 +14,7 @@
 | :--- | :--- | :--- |
 | **Week 1** | Environment + Data Pipeline (`Accuracy`, `F1`, `FP`, `FN`) | `In Progress` |
 | **Week 2** | Baseline Lane Detection Model (UFLDv2 ResNet-18 + failure analysis) | `Pending` |
-| **Week 3** | Lane Keeping Metric + Demo (Live Camera + Video Upload Web App) | `Pending` |
+| **Week 3** | Lane Keeping Metric + Demo (Live Camera + Video Upload Web App) | `In Review` |
 | **Week 4** | Evaluation + Handoff (`MODEL_CARD.md`, weights, demo video, deployment check) | `Pending` |
 
 ---
