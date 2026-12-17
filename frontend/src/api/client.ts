@@ -1,5 +1,6 @@
 import type {
   HealthResponse,
+  ModelInfoResponse,
   SessionReportResponse,
   SessionStatusResponse,
   VideoAnalyzeResponse,
@@ -39,6 +40,12 @@ async function parseErrorDetail(res: Response): Promise<string> {
 
 export async function fetchHealth(): Promise<HealthResponse> {
   const res = await fetch(`${API_BASE_URL}/api/health`);
+  if (!res.ok) throw new ApiError(await parseErrorDetail(res), res.status);
+  return res.json();
+}
+
+export async function fetchModelInfo(): Promise<ModelInfoResponse> {
+  const res = await fetch(`${API_BASE_URL}/api/model/info`);
   if (!res.ok) throw new ApiError(await parseErrorDetail(res), res.status);
   return res.json();
 }

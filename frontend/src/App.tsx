@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useState } from 'react';
-import { fetchHealth } from './api/client';
-import type { HealthResponse } from './api/types';
+import { fetchHealth, fetchModelInfo } from './api/client';
+import type { HealthResponse, ModelInfoResponse } from './api/types';
 import { LiveCameraPanel } from './components/LiveCameraPanel';
 import { VideoUploadPanel } from './components/VideoUploadPanel';
 import { LaneGuardIntro } from './components/LaneGuardIntro';
@@ -10,6 +10,7 @@ type ActiveTab = 'live' | 'upload';
 export function App() {
   const [activeTab, setActiveTab] = useState<ActiveTab>('live');
   const [health, setHealth] = useState<HealthResponse | null>(null);
+  const [modelInfo, setModelInfo] = useState<ModelInfoResponse | null>(null);
   const [backendError, setBackendError] = useState<string | null>(null);
   const [introVisible, setIntroVisible] = useState(() => {
     try {
@@ -36,6 +37,9 @@ export function App() {
   useEffect(() => {
     let mounted = true;
     const load = async () => {
+      void fetchModelInfo().then((info) => {
+        if (mounted) setModelInfo(info);
+      }).catch(() => { /* Keep the dashboard usable if optional model metadata is unavailable. */ });
       try {
         const h = await fetchHealth();
         if (!mounted) return;
@@ -87,6 +91,12 @@ export function App() {
       {backendError && (
         <div className="alert alert-error" role="alert">
           Backend connection error: {backendError}
+        </div>
+      )}
+
+      {modelInfo?.adaptation_status === 'baseline_only' && (
+        <div className="model-domain-note" role="note">
+          Model coverage: {modelInfo.training_domains.join(', ')}. Indian-road adaptation is not yet validated.
         </div>
       )}
 
