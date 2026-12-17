@@ -119,6 +119,8 @@ def create_app(*, predictor=None, settings=None):
         if model is None:
             raise HTTPException(503, "model is not loaded")
         return {"name": "UFLDv2-ResNet18", "version": "0.1.0", "dataset": "TuSimple",
+                "training_domains": ["TuSimple highway"],
+                "adaptation_status": "baseline_only",
                 "input_size": [model.config["input_height"], model.config["input_width"]],
                 "runtime": "pytorch", "device": str(model.device),
                 "metrics": {"tusimple_accuracy": .7196, "tusimple_fp": .2132,

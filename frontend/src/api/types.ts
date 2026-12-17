@@ -22,6 +22,12 @@ export interface HealthResponse {
   device: string;
 }
 
+export interface ModelInfoResponse {
+  dataset: string;
+  training_domains: string[];
+  adaptation_status: string;
+}
+
 export interface VideoAnalyzeResponse {
   session_id: string;
   status: string;
