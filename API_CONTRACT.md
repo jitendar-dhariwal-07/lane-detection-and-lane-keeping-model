@@ -30,6 +30,8 @@ All endpoints and WebSocket messages must return real inference outputs and meas
     "name": "UFLDv2-ResNet18",
     "version": "0.1.0",
     "dataset": "TuSimple",
+    "training_domains": ["TuSimple highway"],
+    "adaptation_status": "baseline_only",
     "input_size": [288, 800],
     "runtime": "pytorch",
     "metrics": {
@@ -155,3 +157,4 @@ Allowed `status` values: `MAINTAINING`, `DRIFTING_LEFT`, `DRIFTING_RIGHT`, `BREA
 - The upload service accepts `.mp4`, `.avi`, `.mov`, `.webm`, enforces `MAX_UPLOAD_MB` (default 200 MB), and processes one video job at a time. A concurrent upload receives `429`. Requests are streamed to disk with bounded chunks; input video frames are limited to 3840×2160.
 - Reports can be downloaded as JSON from `/api/sessions/{id}/report` or as a breach-event CSV from `/api/sessions/{id}/report.csv`. CSV columns are event id, direction, start/end frame and seconds, duration, and peak signed offset.
 - Validation metrics shown in `/api/model/info` and session reports refer to the Week 2 validation split only. Official TuSimple metrics and supplementary mask metrics remain separate.
+- `/api/model/info` identifies the current training domain (`TuSimple highway`) and `adaptation_status` (`baseline_only`). These fields change only when a domain-specific checkpoint is actually trained and validated.

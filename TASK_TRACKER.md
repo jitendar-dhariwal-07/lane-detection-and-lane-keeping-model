@@ -17,6 +17,12 @@
 | **Week 3** | Lane Keeping Metric + Demo (Live Camera + Video Upload Web App) | `In Review` |
 | **Week 4** | Evaluation + Handoff (`MODEL_CARD.md`, weights, demo video, deployment check) | `Pending` |
 
+## Current continuation — Indian-road adaptation
+
+- Latest completed implementation stage: Week 4 branch's dashboard redesign, merged to `main` (`6ebc0f7`). The Week 4 handoff artifacts and deployment assessment remain incomplete.
+- Started on `feat/indian-road-adaptation`: added a validated normalized lane-label/context schema, context-stratified evaluation, and model-domain disclosure in backend metadata and frontend.
+- See [docs/INDIAN_ROAD_ADAPTATION.md](docs/INDIAN_ROAD_ADAPTATION.md) for dataset/converter, training, evaluation, and integration work still pending. No Indian dataset or weights are in the repository.
+
 ---
 
 ## Week 1 Task Breakdown

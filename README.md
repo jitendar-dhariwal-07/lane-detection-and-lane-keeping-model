@@ -55,6 +55,10 @@ An end-to-end, real-time **Lane Detection and Lane Keeping** web application bac
 3. **Week 3 — Lane Keeping Metric + Demo:** Define mathematical lane-keeping measure, group consecutive breach frames, and integrate live camera + video upload in the web app.
 4. **Week 4 — Evaluation + Handoff:** Final evaluation, `MODEL_CARD.md`, standalone inference package, demo video, and verified online deployment assessment.
 
+## Indian and International Road Adaptation
+
+The current checkpoint remains a TuSimple highway baseline. The normalized Indian-road lane annotation schema and context-stratified TuSimple-protocol evaluator are documented in [docs/INDIAN_ROAD_ADAPTATION.md](docs/INDIAN_ROAD_ADAPTATION.md). Indian-road model performance is not yet validated; the dashboard discloses the current training domain.
+
 ---
 
 ## Local Development Setup
