@@ -52,6 +52,17 @@ describe('App UI (mocked API & camera)', () => {
             { status: 200 },
           );
         }
+        if (url.endsWith('/api/model/info')) {
+          return new Response(JSON.stringify({
+            dataset: 'TuSimple',
+            training_domains: ['TuSimple highway'],
+            adaptation_status: 'baseline_only',
+            evaluation_by_dataset: {
+              TuSimple: { status: 'evaluated', metrics: { accuracy: 0.7196 } },
+              IndianRoads: { status: 'not_evaluated', metrics: null },
+            },
+          }), { status: 200 });
+        }
         if (url.endsWith('/api/videos/analyze')) {
           return new Response(
             JSON.stringify({
@@ -133,6 +144,8 @@ describe('App UI (mocked API & camera)', () => {
     expect(screen.queryByText(/Backend Work and Prototype|Documented Limitations/i)).not.toBeInTheDocument();
     await waitFor(() => {
       expect(screen.getByTestId('backend-health')).toHaveTextContent('pytorch-cuda');
+      expect(screen.getByRole('note')).toHaveTextContent('TuSimple highway');
+      expect(screen.getByRole('note')).toHaveTextContent('IndianRoads: not evaluated');
     });
     expect(screen.getByRole('option', { name: 'External USB Dashcam' })).toBeInTheDocument();
     expect(screen.getByTestId('lane-status-badge')).toHaveTextContent(

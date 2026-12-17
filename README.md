@@ -59,6 +59,8 @@ An end-to-end, real-time **Lane Detection and Lane Keeping** web application bac
 
 The current checkpoint remains a TuSimple highway baseline. The normalized Indian-road lane annotation schema and context-stratified TuSimple-protocol evaluator are documented in [docs/INDIAN_ROAD_ADAPTATION.md](docs/INDIAN_ROAD_ADAPTATION.md). Indian-road model performance is not yet validated; the dashboard discloses the current training domain.
 
+See [docs/DATASET_ADAPTATION.md](docs/DATASET_ADAPTATION.md) for the IDD, ILD, and SIDDI source/annotation review and CVAT conversion flow. IDD scene segmentation is not lane ground truth; ILD annotations require review because published labeling may include dividers as lanes. Current lane-only inference does not classify infrastructure. See [MODEL_CARD.md](MODEL_CARD.md) for measured baseline evidence and limitations.
+
 ---
 
 ## Local Development Setup

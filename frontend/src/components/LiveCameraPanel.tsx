@@ -318,6 +318,13 @@ export function LiveCameraPanel() {
           <div className="metric-card">
             <span className="metric-label">Lane Status</span>
             <LaneStatusBadge status={status} />
+            <p className="muted small">Visibility: {latestResult?.lane_visibility ?? 'UNAVAILABLE'}</p>
+            {!latestResult?.analysis_available && latestResult?.unavailability_reason && (
+              <p className="muted small">Lane keeping unavailable: {latestResult.unavailability_reason.replaceAll('_', ' ')}</p>
+            )}
+            {latestResult?.lane_visibility === 'LANE_MARKINGS_NOT_VISIBLE' && (
+              <p className="muted small">This describes detector output only; it does not confirm that road markings are absent.</p>
+            )}
           </div>
 
           <OffsetGauge
@@ -353,12 +360,23 @@ export function LiveCameraPanel() {
           <div className="metric-card">
             <span className="metric-label">Detected Geometry</span>
             <p className="muted small">
-              Left points: {latestResult?.left_lane.length ?? 0} | Right points:{' '}
-              {latestResult?.right_lane.length ?? 0} | Lane center X:{' '}
+              Left points: {latestResult?.left_lane?.length ?? 0} | Right points:{' '}
+              {latestResult?.right_lane?.length ?? 0} | Lane center X:{' '}
               {latestResult?.lane_center_x != null
                 ? `${latestResult.lane_center_x.toFixed(1)} px`
                 : 'UNAVAILABLE'}
+              <br />Left confidence: {latestResult?.left_lane_confidence?.toFixed(2) ?? '—'} | Right confidence: {latestResult?.right_lane_confidence?.toFixed(2) ?? '—'}
             </p>
+          </div>
+          <div className="metric-card">
+            <span className="metric-label">Infrastructure</span>
+            <p className="muted small">
+              {latestResult?.infrastructure?.classification ?? 'NOT_EVALUATED'} — current lane model does not classify dividers, vegetation or barriers.
+            </p>
+          </div>
+          <div className="metric-card">
+            <span className="metric-label">Road Environment</span>
+            <p className="muted small">{latestResult?.environment_category ?? 'UNKNOWN'} — scene classification is not configured.</p>
           </div>
         </aside>
       </div>
