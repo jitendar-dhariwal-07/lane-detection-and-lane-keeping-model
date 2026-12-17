@@ -17,6 +17,7 @@ export function VideoUploadPanel() {
   const [isUploading, setIsUploading] = useState(false);
   const [sessionStatus, setSessionStatus] = useState<SessionStatusResponse | null>(null);
   const [report, setReport] = useState<SessionReportResponse | null>(null);
+  const [videoPlaybackError, setVideoPlaybackError] = useState(false);
 
   const clearPoller = () => {
     if (pollTimerRef.current !== null) {
@@ -51,6 +52,7 @@ export function VideoUploadPanel() {
     clearPoller();
     setValidationError(null);
     setReport(null);
+    setVideoPlaybackError(false);
     setIsUploading(true);
 
     try {
@@ -223,7 +225,20 @@ export function VideoUploadPanel() {
                 controls
                 className="annotated-frame"
                 src={getSessionVideoUrl(report.annotated_video_url)}
+                onError={() => setVideoPlaybackError(true)}
               />
+              {videoPlaybackError && (
+                <div className="alert alert-error" role="alert">
+                  The annotated video could not be played. Try downloading it, or reanalyze the video if the download also fails.
+                </div>
+              )}
+              <a
+                className="btn btn-secondary"
+                href={getSessionVideoUrl(report.annotated_video_url)}
+                download={`${report.session_id}_annotated.mp4`}
+              >
+                Download annotated video
+              </a>
             </div>
 
             <div className="timeline-panel">

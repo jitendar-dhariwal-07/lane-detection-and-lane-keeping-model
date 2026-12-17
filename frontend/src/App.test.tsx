@@ -1,4 +1,4 @@
-import { render, screen, waitFor } from '@testing-library/react';
+import { fireEvent, render, screen, waitFor } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import App from './App';
@@ -181,6 +181,12 @@ describe('App UI (mocked API & camera)', () => {
       'href',
       expect.stringContaining('/api/sessions/sess_ui_test/report.csv'),
     );
+    expect(screen.getByRole('link', { name: /Download annotated video/i })).toHaveAttribute(
+      'href',
+      expect.stringContaining('/api/sessions/sess_ui_test/video'),
+    );
+    fireEvent.error(document.querySelector('video') as HTMLVideoElement);
+    expect(screen.getByRole('alert')).toHaveTextContent(/annotated video could not be played/i);
 
   });
 

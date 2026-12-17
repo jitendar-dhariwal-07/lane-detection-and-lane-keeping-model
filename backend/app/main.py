@@ -247,7 +247,12 @@ def create_app(*, predictor=None, settings=None):
         item = session_or_404(session_id)
         if item["status"] != "completed":
             raise HTTPException(409, "video is not ready")
-        return FileResponse(item["output_path"], media_type="video/mp4", filename=f"{session_id}_annotated.mp4")
+        return FileResponse(
+            item["output_path"],
+            media_type="video/mp4",
+            filename=f"{session_id}_annotated.mp4",
+            content_disposition_type="inline",
+        )
 
     @app.websocket("/ws/live")
     async def live(websocket: WebSocket):

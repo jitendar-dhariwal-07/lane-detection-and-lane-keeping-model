@@ -209,7 +209,16 @@ def test_http_image_video_json_csv_and_video_endpoints(tmp_path):
         csv_response = client.get(f"/api/sessions/{session_id}/report.csv")
         assert csv_response.status_code == 200
         assert "event_id,direction" in csv_response.text
-        assert client.get(f"/api/sessions/{session_id}/video").status_code == 200
+        video_response = client.get(f"/api/sessions/{session_id}/video")
+        assert video_response.status_code == 200
+        assert video_response.headers["content-type"].startswith("video/mp4")
+        assert video_response.headers["content-disposition"].startswith("inline;")
+        assert len(video_response.content) > 0
+        range_response = client.get(
+            f"/api/sessions/{session_id}/video", headers={"Range": "bytes=0-15"}
+        )
+        assert range_response.status_code == 206
+        assert range_response.headers["content-range"].startswith("bytes 0-15/")
 
 
 def test_websocket_endpoint_handles_frame_packet():
