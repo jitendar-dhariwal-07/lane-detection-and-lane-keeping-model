@@ -111,6 +111,7 @@ button:focus-visible, a:focus-visible, input:focus-visible, select:focus-visible
 .alert { padding: 12px 15px; border-radius: var(--radius-sm); font-size: .88rem; }
 .alert-error { border: 1px solid var(--burgundy); background: color-mix(in srgb, var(--dusty-pink) 45%, var(--cream)); color: var(--burgundy); }
 .model-domain-note { margin: 0 0 14px; padding: 10px 14px; border: 1px solid var(--border); border-radius: var(--radius-md); background: var(--surface-2); color: var(--muted); font-size: .84rem; }
+.domain-evaluations { display: flex; flex-wrap: wrap; gap: 8px 20px; margin-top: 6px; font-size: .78rem; }
 
 .live-grid, .report-grid { display: grid; grid-template-columns: minmax(0, 1.8fr) minmax(270px, .82fr); gap: 16px; }
 .video-stage { min-width: 0; min-height: clamp(260px, 47vw, 540px); display: flex; align-items: center; justify-content: center; overflow: hidden;

@@ -32,6 +32,11 @@ All endpoints and WebSocket messages must return real inference outputs and meas
     "dataset": "TuSimple",
     "training_domains": ["TuSimple highway"],
     "adaptation_status": "baseline_only",
+    "evaluation_by_dataset": {
+      "TuSimple": {"status": "evaluated", "protocol": "official TuSimple",
+                   "metrics": {"accuracy": 0.7196, "fp": 0.2132, "fn": 0.2390}},
+      "IndianRoads": {"status": "not_evaluated", "metrics": null}
+    },
     "input_size": [288, 800],
     "runtime": "pytorch",
     "metrics": {
@@ -48,7 +53,9 @@ All endpoints and WebSocket messages must return real inference outputs and meas
 
 ### 1.3 Single Image Inference (Optional Utility / Verification)
 - **`POST /api/infer/image`** (`multipart/form-data` with `file`)
-- **Response (`200 OK`):** Returns detected lane polylines, lane-keeping status, normalized offset, and inference latency (`latency_ms`).
+- **Response (`200 OK`):** Retains legacy detected polylines, lane-keeping status, normalized offset and latency. Additive fields include `lane_visibility`, `analysis_available`, `unavailability_reason`, `observation_scope`, per-lane confidences, `environment_category`, `infrastructure`, and nullable `lane_keeping`.
+- `lane_visibility` uses the states listed below. `lane_visibility=LANE_MARKINGS_NOT_VISIBLE` describes detector non-output only when `observation_scope=lane_detector_output`; it does not assert actual scene absence.
+- `lane_keeping` is either `{ "status": "MAINTAINING", "normalized_offset": 0.0 }` or `null`. Infrastructure is `{ "classification": "NOT_EVALUATED", "confidence": null, "warnings": [], "reason": "no infrastructure model is configured" }` for the current checkpoint.
 
 ### 1.4 Upload & Analyze Video (Mode B)
 - **`POST /api/videos/analyze`** (`multipart/form-data` with `file`)
@@ -142,6 +149,15 @@ JSON metadata + base64 JPEG (or binary frame with JSON header; finalized in Week
   "lane_center_x": 330,
   "breach_active": false,
   "breach_count": 1,
+  "lane_visibility": "LANES_VISIBLE",
+  "analysis_available": true,
+  "unavailability_reason": null,
+  "observation_scope": "lane_detector_output",
+  "environment_category": "UNKNOWN",
+  "infrastructure": {"classification": "NOT_EVALUATED", "confidence": null, "warnings": []},
+  "left_lane_confidence": 0.91,
+  "right_lane_confidence": 0.88,
+  "lane_keeping": {"status": "MAINTAINING", "normalized_offset": -0.08},
   "latency_ms": 28.4,
   "measured_fps": 14.2,
   "annotated_b64": "<optional-base64-jpeg>"
@@ -158,3 +174,9 @@ Allowed `status` values: `MAINTAINING`, `DRIFTING_LEFT`, `DRIFTING_RIGHT`, `BREA
 - Reports can be downloaded as JSON from `/api/sessions/{id}/report` or as a breach-event CSV from `/api/sessions/{id}/report.csv`. CSV columns are event id, direction, start/end frame and seconds, duration, and peak signed offset.
 - Validation metrics shown in `/api/model/info` and session reports refer to the Week 2 validation split only. Official TuSimple metrics and supplementary mask metrics remain separate.
 - `/api/model/info` identifies the current training domain (`TuSimple highway`) and `adaptation_status` (`baseline_only`). These fields change only when a domain-specific checkpoint is actually trained and validated.
+- Lane visibility states: `LANES_VISIBLE`, `PARTIAL_LANES`, `ONE_LANE_VISIBLE`, `LANE_MARKINGS_NOT_VISIBLE`, `INFRASTRUCTURE_AMBIGUITY`, `TEMPORARY_LANE_LAYOUT`, `UNAVAILABLE`. Current baseline emits `LANES_VISIBLE`, `PARTIAL_LANES`, `ONE_LANE_VISIBLE`, or `LANE_MARKINGS_NOT_VISIBLE` based on detector output. A detector returning no line is not confirmation that the real road has no painted marking; `observation_scope` is `lane_detector_output`.
+- `analysis_available` is true only when a confidence-qualified left/right pair brackets image center. Otherwise `unavailability_reason` is populated, `normalized_offset` and `lane_keeping` are null, state is `UNAVAILABLE`, and no new breach event is generated. Previously completed breach events remain in session history.
+- `environment_category` is `UNKNOWN` and `infrastructure.classification` is `NOT_EVALUATED` until a separately trained and validated component exists. Infrastructure confidence is null and warnings are empty; medians, vegetation, barriers and weather are not inferred by the current lane detector.
+- Live WebSocket and image responses include `lane_visibility`, `analysis_available`, `unavailability_reason`, `environment_category`, `infrastructure`, `left_lane_confidence`, `right_lane_confidence`, and nullable `lane_keeping`; legacy fields remain present.
+- Video reports add per-state `lane_visibility_counts`, unavailability-reason counts, `analysis_available`, and a nullable `lane_keeping` summary. Legacy numeric summary fields remain but lane time values are null when no frame has supported geometry.
+- `MODEL_CARD.md` records the current TuSimple-only evidence. `/api/model/info` includes `evaluation_by_dataset`; Indian entries remain `not_evaluated` until a matching checkpoint and verified test run exist.

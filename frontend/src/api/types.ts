@@ -6,6 +6,17 @@ export type LaneStatus =
   | 'BREACH_RIGHT'
   | 'UNAVAILABLE';
 
+export type LaneVisibility = 'LANES_VISIBLE' | 'PARTIAL_LANES' | 'ONE_LANE_VISIBLE'
+  | 'LANE_MARKINGS_NOT_VISIBLE' | 'INFRASTRUCTURE_AMBIGUITY'
+  | 'TEMPORARY_LANE_LAYOUT' | 'UNAVAILABLE';
+
+export interface InfrastructureAnalysis {
+  classification: string;
+  confidence: number | null;
+  warnings: string[];
+  reason?: string;
+}
+
 export interface HealthResponse {
   status: string;
   model_loaded: boolean;
@@ -17,6 +28,12 @@ export interface ModelInfoResponse {
   dataset: string;
   training_domains: string[];
   adaptation_status: string;
+  evaluation_by_dataset?: Record<string, {
+    status: string;
+    protocol?: string;
+    metrics: Record<string, number | null> | null;
+  }>;
+  evaluation_by_condition?: Record<string, Record<string, number | null>>;
 }
 
 export interface VideoAnalyzeResponse {
@@ -51,12 +68,20 @@ export interface SessionReportResponse {
   fps: number;
   total_frames: number;
   frames_valid_lanes: number;
-  lane_keeping_pct: number;
-  time_in_lane_sec: number;
-  time_outside_lane_sec: number;
+  lane_keeping_pct: number | null;
+  time_in_lane_sec: number | null;
+  time_outside_lane_sec: number | null;
   breach_count: number;
   breach_events: BreachEvent[];
   annotated_video_url: string;
+  analysis_available?: boolean;
+  environment_category?: string;
+  infrastructure?: InfrastructureAnalysis;
+  lane_visibility_counts?: Record<string, number>;
+  unavailability_reason_counts?: Record<string, number>;
+  infrastructure_evaluation?: string;
+  lane_keeping?: { percentage: number; available_frames: number; total_frames: number } | null;
+  supplementary_mask_validation_by_condition?: Record<string, Record<string, number | null>>;
 }
 
 export interface LiveFrameRequest {
@@ -74,8 +99,8 @@ export interface LiveResultMessage {
   seq: number;
   status: LaneStatus;
   normalized_offset: number | null;
-  left_lane: Array<[number, number]>;
-  right_lane: Array<[number, number]>;
+  left_lane: Array<[number, number]> | null;
+  right_lane: Array<[number, number]> | null;
   lane_center_x: number | null;
   breach_active: boolean;
   breach_count: number;
@@ -83,6 +108,15 @@ export interface LiveResultMessage {
   measured_fps: number;
   annotated_b64?: string | null;
   confidence?: number | null;
+  lane_visibility?: LaneVisibility;
+  analysis_available?: boolean;
+  unavailability_reason?: string | null;
+  observation_scope?: string;
+  environment_category?: string;
+  infrastructure?: InfrastructureAnalysis;
+  left_lane_confidence?: number | null;
+  right_lane_confidence?: number | null;
+  lane_keeping?: { status: LaneStatus; normalized_offset: number | null } | null;
   events?: BreachEvent[];
 }
 
