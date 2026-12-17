@@ -46,19 +46,14 @@ button:focus-visible, a:focus-visible, input:focus-visible, select:focus-visible
   display: flex; flex-direction: column; gap: 22px;
 }
 .app-shell {
-  background-image:
-    url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 72' fill='none' stroke='%2338243F' stroke-opacity='.08' stroke-width='1.7' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M32 5 61 64H3L32 5Z'/%3E%3Cpath d='M32 25v17'/%3E%3Ccircle cx='32' cy='51' r='1.2' fill='%2338243F'/%3E%3C/svg%3E"),
-    url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 72' fill='none' stroke='%23F5C6DC' stroke-opacity='.08' stroke-width='1.8' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M32 5 61 64H3L32 5Z'/%3E%3Cpath d='M22 49c-4-8-2-16 5-19 7-3 14 1 15 7 1 5-2 8-6 8-3 0-5-2-4-5 1-2 3-3 5-2'/%3E%3C/svg%3E"),
-    url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 72 90' fill='none' stroke='%2338243F' stroke-opacity='.075' stroke-width='1.6' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M8 87 24 4M64 87 48 4'/%3E%3Cpath d='M36 11v12m0 10v12m0 10v12m0 10v10' stroke-dasharray='4 5'/%3E%3C/svg%3E"),
-    url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64' fill='none' stroke='%2338243F' stroke-opacity='.08' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Ccircle cx='32' cy='32' r='25'/%3E%3Cpath d='M18 32h27m-9-9 9 9-9 9'/%3E%3C/svg%3E");
-  background-repeat: no-repeat;
-  background-size: 34px 38px, 34px 38px, 32px 44px, 28px 28px;
-  background-position: left 7px top 164px, right 7px top 355px, left 8px bottom 76px, right 8px bottom 28px;
+  background-image: url('./road-safety-watermark.svg');
+  background-repeat: repeat-y;
+  background-position: center top;
+  background-size: 100% 860px;
 }
 @media (max-width: 640px) {
   .app-shell {
-    background-size: 12px 14px, 12px 14px, 11px 15px, 11px 11px;
-    background-position: left 2px top 164px, right 2px top 355px, left 2px bottom 76px, right 2px bottom 28px;
+    background-image: url('./road-safety-watermark-mobile.svg');
   }
 }
 .top-bar {
