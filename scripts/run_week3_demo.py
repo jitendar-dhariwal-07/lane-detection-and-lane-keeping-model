@@ -68,8 +68,8 @@ def main():
     source_fps = cap.get(cv2.CAP_PROP_FPS)
     if not (source_fps > 0 and source_fps < float("inf")):
         source_fps = 30.0
-    if width <= 0 or height <= 0 or width > 3840 or height > 2160:
-        cap.release(); raise ValueError("input video dimensions must be within 3840x2160")
+    if width <= 0 or height <= 0:
+        cap.release(); raise ValueError("video decoder returned invalid frame dimensions")
     output_video = out_dir / "week3_annotated.mp4"
     writer = cv2.VideoWriter(str(output_video), cv2.VideoWriter_fourcc(*"mp4v"), source_fps, (width, height))
     if not writer.isOpened():
