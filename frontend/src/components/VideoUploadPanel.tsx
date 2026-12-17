@@ -116,7 +116,8 @@ export function VideoUploadPanel() {
         <div>
           <h2>Mode B — Video Upload &amp; Learner Report</h2>
           <p className="muted">
-            Upload a recorded driving video (.mp4, .avi, .mov, .webm, max 200 MB). Uses the exact
+            Upload a recorded driving video (.mp4, .avi, .mov, .webm, max 200 MB). Any frame size is
+            accepted. Uses the exact
             same backend ML model and breach-grouping pipeline as Live Camera mode.
           </p>
         </div>

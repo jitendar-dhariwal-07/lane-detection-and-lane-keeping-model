@@ -9,7 +9,7 @@ from fastapi.testclient import TestClient
 from starlette.requests import Request
 from starlette.websockets import WebSocketDisconnect
 
-from backend.app.main import _receive_file_part, create_app
+from backend.app.main import _receive_file_part, _validate_video_frame_dimensions, create_app
 from ml.lane_keeping.events import BreachEvents
 from ml.lane_keeping.geometry import estimate_lane
 from ml.lane_keeping.pipeline import LaneKeepingPipeline
@@ -103,6 +103,18 @@ def test_app_routes_include_upload_websocket_and_csv_report():
     assert "/ws/live" in paths
     assert "/api/videos/analyze" in paths
     assert "/api/sessions/{session_id}/report.csv" in paths
+
+
+@pytest.mark.parametrize("width,height", [(3160, 2180), (3840, 2160), (4096, 3072)])
+def test_video_analysis_accepts_high_resolution_frames(width, height):
+    # The video pipeline resizes frames inside the predictor, so these source sizes
+    # do not need an artificial resolution ceiling.
+    assert _validate_video_frame_dimensions(width, height) == (width, height)
+
+
+def test_video_analysis_rejects_invalid_frame_dimensions():
+    with pytest.raises(ValueError, match="invalid frame dimensions"):
+        _validate_video_frame_dimensions(0, 2180)
 
 
 def test_live_websocket_runs_real_pipeline_and_returns_result():

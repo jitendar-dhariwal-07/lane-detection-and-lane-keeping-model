@@ -466,15 +466,25 @@ def _run_video_job(session_id, input_path, output_path, fps, total_frames, app):
                 app.state.upload_active = False
 
 
+def _validate_video_frame_dimensions(width: int, height: int) -> tuple[int, int]:
+    if width <= 0 or height <= 0:
+        raise ValueError("video decoder returned invalid frame dimensions")
+    return width, height
+
+
 def _process_video(session_id, input_path, output_path, fps, total_frames, app):
     session = app.state.sessions[session_id]
     cap = cv2.VideoCapture(str(input_path))
     if not cap.isOpened():
         raise ValueError("video decoder could not open input")
-    width = int(cap.get(cv2.CAP_PROP_FRAME_WIDTH)); height = int(cap.get(cv2.CAP_PROP_FRAME_HEIGHT))
-    if width <= 0 or height <= 0 or width > 3840 or height > 2160 or width * height > 8_300_000:
+    try:
+        width, height = _validate_video_frame_dimensions(
+            int(cap.get(cv2.CAP_PROP_FRAME_WIDTH)),
+            int(cap.get(cv2.CAP_PROP_FRAME_HEIGHT)),
+        )
+    except ValueError:
         cap.release()
-        raise ValueError("video frame dimensions must be within 3840x2160")
+        raise
     fps = fps if np.isfinite(fps) and fps > 0 else 30.0
     writer = cv2.VideoWriter(str(output_path), cv2.VideoWriter_fourcc(*"mp4v"), fps, (width, height))
     if not writer.isOpened():
