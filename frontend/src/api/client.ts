@@ -71,10 +71,20 @@ export async function uploadVideoForAnalysis(
 ): Promise<VideoAnalyzeResponse> {
   const formData = new FormData();
   formData.append('file', file);
-  const res = await fetch(`${API_BASE_URL}/api/videos/analyze`, {
-    method: 'POST',
-    body: formData,
-  });
+  let res: Response;
+  try {
+    res = await fetch(`${API_BASE_URL}/api/videos/analyze`, {
+      method: 'POST',
+      body: formData,
+    });
+  } catch (error) {
+    if (error instanceof TypeError) {
+      throw new Error(
+        `Could not reach the LaneGuard backend at ${API_BASE_URL}. Check that FastAPI is still running and that VITE_API_URL points to it.`,
+      );
+    }
+    throw error;
+  }
   if (!res.ok) {
     const msg =
       res.status === 429

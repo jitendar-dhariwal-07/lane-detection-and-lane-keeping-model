@@ -36,10 +36,11 @@ export function App() {
 
   useEffect(() => {
     let mounted = true;
-    const load = async () => {
-      void fetchModelInfo().then((info) => {
-        if (mounted) setModelInfo(info);
-      }).catch(() => { /* Keep the dashboard usable if optional model metadata is unavailable. */ });
+    void fetchModelInfo().then((info) => {
+      if (mounted) setModelInfo(info);
+    }).catch(() => { /* Keep the dashboard usable if optional model metadata is unavailable. */ });
+
+    const checkBackend = async () => {
       try {
         const h = await fetchHealth();
         if (!mounted) return;
@@ -54,9 +55,11 @@ export function App() {
         );
       }
     };
-    void load();
+    void checkBackend();
+    const healthPoller = window.setInterval(() => void checkBackend(), 5000);
     return () => {
       mounted = false;
+      window.clearInterval(healthPoller);
     };
   }, []);
 
