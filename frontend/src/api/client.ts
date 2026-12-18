@@ -1,5 +1,6 @@
 import type {
   HealthResponse,
+  FrameAnalysis,
   ModelInfoResponse,
   SessionReportResponse,
   SessionStatusResponse,
@@ -107,6 +108,17 @@ export async function fetchSessionReport(
   sessionId: string,
 ): Promise<SessionReportResponse> {
   const res = await fetch(`${API_BASE_URL}/api/sessions/${sessionId}/report`);
+  if (!res.ok) throw new ApiError(await parseErrorDetail(res), res.status);
+  return res.json();
+}
+
+export async function fetchSessionFrames(
+  sessionId: string,
+  startFrame: number,
+  limit = 300,
+): Promise<{ session_id: string; start_frame: number; total_frames: number; frames: FrameAnalysis[] }> {
+  const query = new URLSearchParams({ start_frame: String(startFrame), limit: String(limit) });
+  const res = await fetch(`${API_BASE_URL}/api/sessions/${sessionId}/frames?${query}`);
   if (!res.ok) throw new ApiError(await parseErrorDetail(res), res.status);
   return res.json();
 }

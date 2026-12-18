@@ -19,6 +19,8 @@
 
 ## Current continuation — Indian-road adaptation
 
+- Latest video review upgrade: video-first upload/review flow, synchronized original/annotated playback, paged per-frame lane/status telemetry, clickable status/event timeline, and status-driven overlay colors are implemented on `feat/multi-region-road-adaptation`. Original uploads are retained for session playback; frame records are indexed JSONL so large sessions can be paged. UI/API contract and focused integration checks are updated. Real checkpoint/dataset validation is still outstanding.
+
 - Latest completed implementation stage: Week 4 branch's dashboard redesign, merged to `main` (`6ebc0f7`). The Week 4 handoff artifacts and deployment assessment remain incomplete.
 - Current work branch: `feat/multi-region-road-adaptation`, based on the pushed `feat/indian-road-adaptation` foundation. Adds sequence-tagged CVAT conversion, source-size-aware training targets, condition/context evaluation helpers, explicit availability states and backend/frontend reporting.
 - `MODEL_CARD.md`, `docs/DATASET_ADAPTATION.md`, and `docs/INDIAN_ROAD_ADAPTATION.md` describe provenance, license checks, and limitations. No Indian data or Indian-trained weights are present; infrastructure recognition and Indian performance remain unvalidated.

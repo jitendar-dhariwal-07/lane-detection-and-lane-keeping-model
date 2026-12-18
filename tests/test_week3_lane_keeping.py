@@ -97,6 +97,28 @@ def test_pipeline_forward_shapes_overlay_and_state():
     assert result["latency_ms"] == 4.0
 
 
+def test_video_overlay_uses_lane_state_and_uncertainty_colours():
+    image = np.zeros((400, 400, 3), dtype=np.uint8)
+    safe = LaneKeepingPipeline(FakePredictor()).process(image, 0)
+    assert tuple(safe["annotated"][300, 100]) == (45, 190, 95)
+
+    class OffLanePredictor:
+        def predict_with_confidence(self, frame):
+            return [lane(50), lane(230)], [.9, .9], 4.0
+
+    breach = LaneKeepingPipeline(OffLanePredictor()).process(image, 0)
+    assert breach["status"] == "BREACH_RIGHT"
+    assert tuple(breach["annotated"][300, 50]) == (0, 0, 235)
+
+    class PartialPredictor:
+        def predict_with_confidence(self, frame):
+            return [lane(100)], [.9], 4.0
+
+    uncertain = LaneKeepingPipeline(PartialPredictor()).process(image, 0)
+    assert uncertain["normalized_offset"] is None
+    assert tuple(uncertain["annotated"][300, 100]) == (0, 190, 245)
+
+
 def test_app_routes_include_upload_websocket_and_csv_report():
     app = create_app(predictor=FakePredictor())
     paths = {route.path for route in app.routes}
@@ -205,7 +227,20 @@ def test_http_image_video_json_csv_and_video_endpoints(tmp_path):
                 break
             time.sleep(.05)
         assert status["status"] == "completed", status
-        assert client.get(f"/api/sessions/{session_id}/report").status_code == 200
+        report_response = client.get(f"/api/sessions/{session_id}/report")
+        assert report_response.status_code == 200
+        report = report_response.json()
+        assert report["original_video_url"] == f"/api/sessions/{session_id}/original-video"
+        assert report["frame_analysis_url"] == f"/api/sessions/{session_id}/frames"
+        frame_response = client.get(f"/api/sessions/{session_id}/frames?start_frame=0&limit=10")
+        assert frame_response.status_code == 200
+        assert len(frame_response.json()["frames"]) == 3
+        assert frame_response.json()["frames"][0]["left_lane"]
+        assert frame_response.json()["frames"][0]["timestamp_sec"] == 0
+        original_response = client.get(f"/api/sessions/{session_id}/original-video")
+        assert original_response.status_code == 200
+        assert original_response.headers["content-type"].startswith("video/mp4")
+        assert original_response.content == video_path.read_bytes()
         csv_response = client.get(f"/api/sessions/{session_id}/report.csv")
         assert csv_response.status_code == 200
         assert "event_id,direction" in csv_response.text

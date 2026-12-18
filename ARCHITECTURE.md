@@ -70,7 +70,10 @@
 ### Mode B — Video Upload (`POST /api/videos/analyze`)
 - Frontend validates format (`.mp4`, `.avi`, `.mov`, `.webm`) and file size before upload.
 - Backend creates a `session_id` and runs frame-by-frame processing in a non-blocking background worker.
-- Produces an annotated MP4 video and a JSON/SQLite session report with aggregated lane-keeping percentage, breach event timeline, and downloadable results.
+- Preserves the uploaded source video and produces a browser-served annotated MP4.
+- Writes compact per-frame JSONL analysis with a byte-offset index; `/api/sessions/{id}/frames` returns bounded timestamped pages for playback synchronization.
+- Report includes frame-derived metrics and compressed safe/drifting/breach/uncertain timeline intervals. Frontend original and annotated players synchronize seeking and playback, and timeline events seek both tracks.
+- Overlay colors are drawn from per-frame model output and lane-keeping state. Unreliable geometry is shown as uncertain; absent detections do not create lane lines or departure events.
 
 ---
 

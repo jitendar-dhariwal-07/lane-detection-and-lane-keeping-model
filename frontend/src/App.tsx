@@ -123,19 +123,23 @@ export function App() {
         </div>
       )}
 
-      <nav className="tab-nav" aria-label="Application modes" role="tablist">
-        <button type="button" role="tab" id="tab-live" aria-label="Mode A: Live Camera" aria-controls="panel-live" aria-selected={activeTab === 'live'} className={`tab-btn ${activeTab === 'live' ? 'is-active' : ''}`} onClick={() => setActiveTab('live')}>
-          <NavIcon name="camera" /><span><small>MODE A</small>Live camera</span>
-        </button>
-        <button type="button" role="tab" id="tab-upload" aria-label="Mode B: Video Upload & Report" aria-controls="panel-upload" aria-selected={activeTab === 'upload'} className={`tab-btn ${activeTab === 'upload' ? 'is-active' : ''}`} onClick={() => setActiveTab('upload')}>
-          <NavIcon name="upload" /><span><small>MODE B</small>Video analysis</span>
-        </button>
-      </nav>
+      <div className="app-workspace">
+        <nav className="tab-nav" aria-label="Application modes" role="tablist">
+          <p className="nav-caption">MONITORING MODES</p>
+          <button type="button" role="tab" id="tab-live" aria-label="Mode A: Live Camera" aria-controls="panel-live" aria-selected={activeTab === 'live'} className={`tab-btn ${activeTab === 'live' ? 'is-active' : ''}`} onClick={() => setActiveTab('live')}>
+            <NavIcon name="camera" /><span><small>MODE A</small>Live camera</span>
+          </button>
+          <button type="button" role="tab" id="tab-upload" aria-label="Mode B: Video Upload & Report" aria-controls="panel-upload" aria-selected={activeTab === 'upload'} className={`tab-btn ${activeTab === 'upload' ? 'is-active' : ''}`} onClick={() => setActiveTab('upload')}>
+            <NavIcon name="upload" /><span><small>MODE B</small>Video analysis</span>
+          </button>
+          <p className="nav-footnote">LANE EVIDENCE<br />Model-based monitoring</p>
+        </nav>
 
-      <main className="main-content" id={`panel-${activeTab}`} role="tabpanel" aria-labelledby={`tab-${activeTab}`} tabIndex={0}>
-        {activeTab === 'live' && <LiveCameraPanel />}
-        {activeTab === 'upload' && <VideoUploadPanel />}
-      </main>
+        <main className="main-content" id={`panel-${activeTab}`} role="tabpanel" aria-labelledby={`tab-${activeTab}`} tabIndex={0}>
+          {activeTab === 'live' && <LiveCameraPanel />}
+          {activeTab === 'upload' && <VideoUploadPanel />}
+        </main>
+      </div>
       </div>
       {introVisible && <LaneGuardIntro onSkip={finishIntro} />}
     </>

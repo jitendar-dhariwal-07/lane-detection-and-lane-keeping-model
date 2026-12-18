@@ -8,6 +8,7 @@ import {
   validateVideoFile,
 } from '../api/client';
 import type { SessionReportResponse, SessionStatusResponse } from '../api/types';
+import { AnalysisPlayback } from './AnalysisPlayback';
 
 export function VideoUploadPanel() {
   const pollTimerRef = useRef<number | null>(null);
@@ -17,7 +18,7 @@ export function VideoUploadPanel() {
   const [isUploading, setIsUploading] = useState(false);
   const [sessionStatus, setSessionStatus] = useState<SessionStatusResponse | null>(null);
   const [report, setReport] = useState<SessionReportResponse | null>(null);
-  const [videoPlaybackError, setVideoPlaybackError] = useState(false);
+  const [fileMetadata, setFileMetadata] = useState<{ duration: number; width: number; height: number } | null>(null);
 
   const clearPoller = () => {
     if (pollTimerRef.current !== null) {
@@ -28,9 +29,22 @@ export function VideoUploadPanel() {
 
   useEffect(() => clearPoller, []);
 
+  useEffect(() => {
+    if (!selectedFile || typeof URL.createObjectURL !== 'function') return;
+    const url = URL.createObjectURL(selectedFile);
+    const probe = document.createElement('video');
+    probe.preload = 'metadata';
+    probe.onloadedmetadata = () => setFileMetadata({ duration: probe.duration, width: probe.videoWidth, height: probe.videoHeight });
+    probe.onerror = () => setFileMetadata(null);
+    probe.src = url;
+    return () => URL.revokeObjectURL(url);
+  }, [selectedFile]);
+
   const handleFileChange = (file: File | null) => {
+    clearPoller();
     setReport(null);
     setSessionStatus(null);
+    setFileMetadata(null);
     if (!file) {
       setSelectedFile(null);
       setValidationError(null);
@@ -52,7 +66,6 @@ export function VideoUploadPanel() {
     clearPoller();
     setValidationError(null);
     setReport(null);
-    setVideoPlaybackError(false);
     setIsUploading(true);
 
     try {
@@ -66,30 +79,39 @@ export function VideoUploadPanel() {
         error: null,
       });
 
+      let pollActive = true;
+      let polling = false;
       const pollOnce = async () => {
+        if (!pollActive || polling) return;
+        polling = true;
         try {
           const status = await fetchSessionStatus(created.session_id);
           setSessionStatus(status);
           if (status.status === 'completed') {
+            pollActive = false;
             clearPoller();
             const fullReport = await fetchSessionReport(created.session_id);
             setReport(fullReport);
           } else if (status.status === 'failed') {
+            pollActive = false;
             clearPoller();
             setValidationError(status.error || 'Video analysis failed on the backend.');
           }
         } catch (pollErr) {
+          pollActive = false;
           clearPoller();
           setValidationError(
             pollErr instanceof Error ? pollErr.message : 'Failed to poll session progress.',
           );
+        } finally {
+          polling = false;
         }
       };
 
-      await pollOnce();
       pollTimerRef.current = window.setInterval(() => {
         void pollOnce();
-      }, 800);
+      }, 1000);
+      await pollOnce();
     } catch (uploadErr) {
       setValidationError(
         uploadErr instanceof Error ? uploadErr.message : 'Video upload failed.',
@@ -113,40 +135,46 @@ export function VideoUploadPanel() {
   };
 
   return (
-    <section className="panel" aria-label="Uploaded Video Lane Analysis">
-      <div className="panel-header">
+    <section className="video-analysis-page" aria-label="Uploaded Video Lane Analysis">
+      <div className="analysis-page-heading">
         <div>
-          <h2>Mode B — Video Upload &amp; Learner Report</h2>
+          <p className="eyebrow">MODE B / DRIVE REVIEW</p>
+          <h2>Video analysis</h2>
           <p className="muted">
-            Upload a recorded driving video (.mp4, .avi, .mov, .webm, max 200 MB). Any frame size is
-            accepted. Uses the exact
-            same backend ML model and breach-grouping pipeline as Live Camera mode.
+            Review synchronized original footage and frame-based lane evidence from the LaneGuard model.
           </p>
         </div>
+        {report && <div className="report-actions">
+          <button type="button" className="btn btn-secondary" onClick={downloadJsonReport}>Download JSON</button>
+          <a className="btn btn-secondary" href={getSessionCsvUrl(report.session_id)} download={`${report.session_id}_breaches.csv`}>Download CSV</a>
+        </div>}
       </div>
 
-      <div className="upload-box">
+      {!report && <div className="upload-dock">
+        <div className="upload-copy">
+          <strong>Choose a drive recording</strong>
+          <span className="muted small">MP4, AVI, MOV or WebM · up to 200 MB · any frame dimensions</span>
+        </div>
         <input
           type="file"
           aria-label="Upload driving video"
           accept=".mp4,.avi,.mov,.webm,video/*"
           onChange={(e) => handleFileChange(e.target.files?.[0] ?? null)}
         />
-        {selectedFile && (
-          <p className="muted small">
-            Selected: <strong>{selectedFile.name}</strong> (
-            {(selectedFile.size / (1024 * 1024)).toFixed(2)} MB)
-          </p>
-        )}
+        {selectedFile && <div className="selected-video-meta">
+          <strong>{selectedFile.name}</strong>
+          <span>{fileMetadata ? `${formatDuration(fileMetadata.duration)} · ${fileMetadata.width} × ${fileMetadata.height}` : 'Reading video metadata…'}</span>
+          <span>{(selectedFile.size / (1024 * 1024)).toFixed(1)} MB</span>
+        </div>}
         <button
           type="button"
           className="btn btn-primary"
-          disabled={!selectedFile || Boolean(validationError) || isUploading}
+          disabled={!selectedFile || Boolean(validationError) || isUploading || sessionStatus?.status === 'queued' || sessionStatus?.status === 'processing'}
           onClick={() => void startAnalysis()}
         >
-          {isUploading ? 'Uploading...' : 'Analyze Video'}
+          {isUploading ? 'Uploading…' : sessionStatus?.status === 'processing' || sessionStatus?.status === 'queued' ? 'Analyzing…' : 'Analyze video'}
         </button>
-      </div>
+      </div>}
 
       {validationError && (
         <div className="alert alert-error" role="alert">
@@ -155,10 +183,10 @@ export function VideoUploadPanel() {
       )}
 
       {sessionStatus && (
-        <div className="progress-card" data-testid="session-progress">
+        <div className="analysis-progress" data-testid="session-progress">
           <div className="progress-header">
             <span>
-              Session: <code>{sessionStatus.session_id}</code> ({sessionStatus.status})
+              {sessionStatus.status === 'queued' || sessionStatus.status === 'processing' ? 'Analyzing uploaded drive' : `Analysis ${sessionStatus.status}`}
             </span>
             <span>
               {sessionStatus.frames_processed} / {sessionStatus.total_frames || '?'} frames (
@@ -171,146 +199,47 @@ export function VideoUploadPanel() {
 
       {report && (
         <div className="report-section" data-testid="session-report">
-          <div className="stats-grid-4">
-            <div className="metric-card">
-              <span className="metric-label">Lane Keeping</span>
-              <strong className="metric-value">{report.lane_keeping_pct == null ? 'Unavailable' : `${report.lane_keeping_pct.toFixed(1)}%`}</strong>
-            </div>
-            <div className="metric-card">
-              <span className="metric-label">Breach Events</span>
-              <strong className="metric-value">{report.breach_count}</strong>
-            </div>
-            <div className="metric-card">
-              <span className="metric-label">Time In / Outside</span>
-              <strong className="metric-value">
-                {report.time_in_lane_sec == null || report.time_outside_lane_sec == null
-                  ? 'Unavailable' : `${report.time_in_lane_sec.toFixed(1)}s / ${report.time_outside_lane_sec.toFixed(1)}s`}
-              </strong>
-            </div>
-            <div className="metric-card">
-              <span className="metric-label">Valid Lane Frames</span>
-              <strong className="metric-value">
-                {report.frames_valid_lanes} / {report.total_frames}
-              </strong>
+          <div className="report-masthead">
+            <div><span className="eyebrow">DRIVE REPORT</span><h3>{selectedFile?.name ?? `Session ${report.session_id}`}</h3></div>
+            <div className="report-actions">
+              <button type="button" className="btn btn-quiet" onClick={() => { setReport(null); setSessionStatus(null); setSelectedFile(null); }}>Analyze another drive</button>
+              <a className="btn btn-secondary" href={getSessionVideoUrl(report.annotated_video_url)} download={`${report.session_id}_annotated.mp4`}>Download analyzed video</a>
             </div>
           </div>
-
-          {report.lane_visibility_counts && (
-            <div className="metric-card">
-              <span className="metric-label">Lane Evidence Across Video</span>
-              <p className="muted small">{Object.entries(report.lane_visibility_counts).map(([key, value]) => `${key.replaceAll('_', ' ')}: ${value}`).join(' · ')}</p>
-              <p className="muted small">Unavailable analysis frames: {report.total_frames - report.frames_valid_lanes}. Infrastructure: not evaluated by this model.</p>
-              <p className="muted small">Lane visibility counts describe detector output, not verified road-scene labels.</p>
-              {report.unavailability_reason_counts && Object.keys(report.unavailability_reason_counts).length > 0 && (
-                <p className="muted small">Unavailable reasons: {Object.entries(report.unavailability_reason_counts).map(([key, value]) => `${key.replaceAll('_', ' ')}: ${value}`).join(' · ')}</p>
-              )}
-              <p className="muted small">Road environment: {report.environment_category ?? 'UNKNOWN'}.</p>
-            </div>
-          )}
-          {report.supplementary_mask_validation_by_condition && Object.keys(report.supplementary_mask_validation_by_condition).length > 0 && (
-            <div className="metric-card">
-              <span className="metric-label">Checkpoint Validation by Condition</span>
-              <p className="muted small">Validation metrics are model-level results, not measurements from this uploaded video.</p>
-              {Object.entries(report.supplementary_mask_validation_by_condition).map(([condition, metrics]) => (
-                <p className="muted small" key={condition}><strong>{condition.replaceAll('_', ' ')}</strong>: {Object.entries(metrics)
-                  .filter(([, value]) => typeof value === 'number')
-                  .map(([metric, value]) => `${metric} ${(value as number).toFixed(3)}`).join(' · ')}</p>
-              ))}
-            </div>
-          )}
-
-          <div className="report-grid">
-            <div className="video-stage">
-              <video
-                controls
-                className="annotated-frame"
-                src={getSessionVideoUrl(report.annotated_video_url)}
-                onError={() => setVideoPlaybackError(true)}
-              />
-              {videoPlaybackError && (
-                <div className="alert alert-error" role="alert">
-                  The annotated video could not be played. Try downloading it, or reanalyze the video if the download also fails.
-                </div>
-              )}
-              <a
-                className="btn btn-secondary"
-                href={getSessionVideoUrl(report.annotated_video_url)}
-                download={`${report.session_id}_annotated.mp4`}
-              >
-                Download annotated video
-              </a>
-            </div>
-
-            <div className="timeline-panel">
-              <div className="timeline-header">
-                <h3>Breach Event Timeline</h3>
-                <div className="controls-row">
-                  <button
-                    type="button"
-                    className="btn btn-secondary"
-                    onClick={downloadJsonReport}
-                  >
-                    Download JSON
-                  </button>
-                  <a
-                    className="btn btn-secondary"
-                    href={getSessionCsvUrl(report.session_id)}
-                    download={`${report.session_id}_breaches.csv`}
-                  >
-                    Download CSV
-                  </a>
-                </div>
-              </div>
-
-              {report.duration_sec > 0 && (
-                <div className="timeline-bar" aria-label="Breach timeline bar">
-                  {report.breach_events.map((ev) => {
-                    const leftPct = (ev.start_sec / report.duration_sec) * 100;
-                    const widthPct = Math.max(
-                      2,
-                      ((ev.end_sec - ev.start_sec) / report.duration_sec) * 100,
-                    );
-                    return (
-                      <div
-                        key={ev.event_id}
-                        className="timeline-breach-segment"
-                        style={{ left: `${leftPct}%`, width: `${widthPct}%` }}
-                        title={`Event #${ev.event_id} (${ev.direction}): ${ev.start_sec.toFixed(2)}s - ${ev.end_sec.toFixed(2)}s`}
-                      />
-                    );
-                  })}
-                </div>
-              )}
-
-              {report.breach_events.length === 0 ? (
-                <p className="muted">{report.frames_valid_lanes === 0
-                  ? 'No breach evaluation was possible because lane geometry was unavailable.'
-                  : 'No grouped lane breach events detected in this session.'}</p>
-              ) : (
-                <ul className="event-list">
-                  {report.breach_events.map((ev) => (
-                    <li key={ev.event_id} className="event-card">
-                      <div>
-                        <strong>
-                          Event #{ev.event_id} — {ev.direction}
-                        </strong>
-                        <p className="muted small">
-                          {ev.start_sec.toFixed(2)}s → {ev.end_sec.toFixed(2)}s (frames{' '}
-                          {ev.start_frame}–{ev.end_frame})
-                        </p>
-                      </div>
-                      <div className="event-metrics">
-                        <span>{ev.duration_sec.toFixed(2)}s</span>
-                        <span className="muted small">Peak: {ev.peak_offset.toFixed(3)}</span>
-                      </div>
-                    </li>
-                  ))}
-                </ul>
-              )}
-            </div>
+          <AnalysisPlayback report={report} />
+          <div className="metric-strip" aria-label="Video analysis summary">
+            <Metric label="Lane keeping" value={report.lane_keeping_pct == null ? 'Unavailable' : `${report.lane_keeping_pct.toFixed(1)}%`} />
+            <Metric label="Duration / frames" value={`${formatDuration(report.duration_sec)} · ${report.total_frames.toLocaleString()}`} />
+            <Metric label="Reliable lane frames" value={`${report.frames_valid_lanes.toLocaleString()} / ${report.total_frames.toLocaleString()}`} />
+            <Metric label="Time in / outside" value={report.time_in_lane_sec == null || report.time_outside_lane_sec == null ? 'Unavailable' : `${formatDuration(report.time_in_lane_sec)} / ${formatDuration(report.time_outside_lane_sec)}`} />
+            <Metric label="Avg. lane offset" value={report.average_lane_offset == null ? 'Unavailable' : report.average_lane_offset.toFixed(3)} />
+            <Metric label="Departure events" value={String(report.breach_count)} />
           </div>
+          <details className="analysis-details">
+            <summary>Detection coverage, confidence and model limitations</summary>
+            <div className="details-grid">
+              <div><strong>Lane visibility counts</strong><p className="muted small">{Object.entries(report.lane_visibility_counts ?? {}).map(([key, value]) => `${key.replaceAll('_', ' ')}: ${value}`).join(' · ') || 'No visibility data'}</p></div>
+              <div><strong>Boundary confidence (mean)</strong><p className="muted small">Left {report.average_left_lane_confidence?.toFixed(2) ?? 'Unavailable'} · Right {report.average_right_lane_confidence?.toFixed(2) ?? 'Unavailable'}</p></div>
+              <div><strong>Unavailable reasons</strong><p className="muted small">{Object.entries(report.unavailability_reason_counts ?? {}).map(([key, value]) => `${key.replaceAll('_', ' ')}: ${value}`).join(' · ') || 'None reported'}</p></div>
+              <div><strong>Road context</strong><p className="muted small">{report.infrastructure?.reason ?? 'Infrastructure classification is not configured.'} Road environment: {report.environment_category ?? 'UNKNOWN'}.</p></div>
+              {report.supplementary_mask_validation_by_condition && Object.keys(report.supplementary_mask_validation_by_condition).length > 0 && (
+                <div className="details-wide"><strong>Checkpoint validation by condition</strong><p className="muted small">Validation metrics are model-level results, not measurements from this uploaded drive.</p>
+                  {Object.entries(report.supplementary_mask_validation_by_condition).map(([condition, metrics]) => <p className="muted small" key={condition}><strong>{condition.replaceAll('_', ' ')}</strong>: {Object.entries(metrics).filter(([, value]) => typeof value === 'number').map(([metric, value]) => `${metric} ${(value as number).toFixed(3)}`).join(' · ')}</p>)}
+                </div>
+              )}
+            </div>
+          </details>
         </div>
       )}
     </section>
   );
+}
+
+function Metric({ label, value }: { label: string; value: string }) {
+  return <div className="summary-metric"><span className="metric-label">{label}</span><strong>{value}</strong></div>;
+}
+
+function formatDuration(seconds: number) {
+  const value = Math.max(0, Math.floor(seconds));
+  return `${Math.floor(value / 60)}:${String(value % 60).padStart(2, '0')}`;
 }

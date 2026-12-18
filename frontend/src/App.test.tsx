@@ -98,6 +98,14 @@ describe('App UI (mocked API & camera)', () => {
               time_in_lane_sec: 1.7,
               time_outside_lane_sec: 0.3,
               breach_count: 1,
+              average_lane_offset: 0.12,
+              average_left_lane_confidence: 0.9,
+              average_right_lane_confidence: 0.88,
+              original_video_url: '/api/sessions/sess_ui_test/original-video',
+              timeline: [
+                { type: 'SAFE', status: 'MAINTAINING', lane_visibility: 'LANES_VISIBLE', start_frame: 0, end_frame: 9, start_sec: 0, end_sec: .9 },
+                { type: 'BREACH', status: 'BREACH_LEFT', lane_visibility: 'LANES_VISIBLE', start_frame: 10, end_frame: 13, start_sec: 1, end_sec: 1.3 },
+              ],
               breach_events: [
                 {
                   event_id: 1,
@@ -114,6 +122,16 @@ describe('App UI (mocked API & camera)', () => {
             }),
             { status: 200 },
           );
+        }
+        if (url.includes('/api/sessions/sess_ui_test/frames?')) {
+          return new Response(JSON.stringify({
+            session_id: 'sess_ui_test', start_frame: 0, total_frames: 20,
+            frames: [{ frame: 10, timestamp_sec: 1, status: 'BREACH_LEFT', lane_visibility: 'LANES_VISIBLE',
+              analysis_available: true, unavailability_reason: null, normalized_offset: -.71,
+              confidence: .9, left_lane_confidence: .91, right_lane_confidence: .89,
+              left_lane: [[100, 100], [100, 200]], right_lane: [[280, 100], [280, 200]],
+              lane_center_x: 190, reference_y: 200, latency_ms: 4 }],
+          }), { status: 200 });
         }
         return new Response('Not found', { status: 404 });
       }),
@@ -181,12 +199,17 @@ describe('App UI (mocked API & camera)', () => {
       'href',
       expect.stringContaining('/api/sessions/sess_ui_test/report.csv'),
     );
-    expect(screen.getByRole('link', { name: /Download annotated video/i })).toHaveAttribute(
+    expect(screen.getByRole('link', { name: /Download analyzed video/i })).toHaveAttribute(
       'href',
       expect.stringContaining('/api/sessions/sess_ui_test/video'),
     );
+    expect(document.querySelectorAll('video')).toHaveLength(2);
+    const analyzed = document.querySelectorAll('video')[1] as HTMLVideoElement;
+    Object.defineProperty(analyzed, 'currentTime', { configurable: true, value: 1 });
+    fireEvent.timeUpdate(analyzed);
+    await waitFor(() => expect(screen.getByText('11 / 20')).toBeInTheDocument());
     fireEvent.error(document.querySelector('video') as HTMLVideoElement);
-    expect(screen.getByRole('alert')).toHaveTextContent(/annotated video could not be played/i);
+    expect(screen.getByRole('alert')).toHaveTextContent(/video or frame-analysis request failed/i);
 
   });
 

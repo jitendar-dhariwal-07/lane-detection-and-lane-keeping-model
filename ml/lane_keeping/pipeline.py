@@ -49,17 +49,30 @@ class LaneKeepingPipeline:
         frame_index = self.frames - 1
         self.events.update(state, offset, frame_index, timestamp_sec)
         annotated = image.copy()
-        colors = ((0, 220, 0), (0, 180, 255), (255, 120, 0), (255, 0, 255))
-        for i, lane in enumerate(lanes):
-            pts = np.asarray([p for p in lane if p[0] >= 0], np.int32)
+        # Draw only geometry that supports a reliable lane pair. The overlay colour
+        # comes from this frame's actual state; detector-only traces stay yellow.
+        if geometry:
+            overlay = (0, 0, 235) if state.startswith("BREACH") else (45, 190, 95)
+            visible_lanes = (geometry["left_lane"], geometry["right_lane"])
+        else:
+            overlay = (0, 190, 245)
+            visible_lanes = lanes
+        for lane in visible_lanes:
+            pts = np.asarray([p for p in lane if p[0] >= 0 and p[1] >= 0], np.int32)
             if len(pts) > 1:
-                cv2.polylines(annotated, [pts], False, colors[i % len(colors)], 4, cv2.LINE_AA)
+                cv2.polylines(annotated, [pts], False, overlay, 4, cv2.LINE_AA)
         if geometry:
             y = int(geometry["reference_y"])
-            cv2.circle(annotated, (int(round(geometry["lane_center_x"])), y), 7, (255, 255, 0), -1)
-        label = f"{state}  offset={offset:+.2f}" if offset is not None else "UNAVAILABLE  lane geometry unreliable"
+            lane_center_x = int(round(geometry["lane_center_x"]))
+            vehicle_x = w // 2
+            cv2.line(annotated, (vehicle_x, y), (lane_center_x, y), overlay, 2, cv2.LINE_AA)
+            cv2.circle(annotated, (lane_center_x, y), 7, overlay, -1)
+            cv2.line(annotated, (vehicle_x, h - 1), (vehicle_x, max(0, y - 14)), overlay, 2, cv2.LINE_AA)
+            label = f"{state}  offset={offset:+.2f}  confidence={geometry['confidence']:.2f}"
+        else:
+            label = f"UNAVAILABLE  {lane_visibility}"
         cv2.putText(annotated, label, (16, 32), cv2.FONT_HERSHEY_SIMPLEX, .7,
-                    (0, 0, 255) if state.startswith("BREACH") else (255, 255, 255), 2, cv2.LINE_AA)
+                    overlay, 2, cv2.LINE_AA)
         return {
             "lanes": lanes, "confidence": geometry["confidence"] if geometry else None,
             "lane_confidences": [float(value) for value in confidences],

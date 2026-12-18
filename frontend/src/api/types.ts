@@ -74,6 +74,12 @@ export interface SessionReportResponse {
   breach_count: number;
   breach_events: BreachEvent[];
   annotated_video_url: string;
+  original_video_url?: string;
+  frame_analysis_url?: string;
+  average_lane_offset?: number | null;
+  average_left_lane_confidence?: number | null;
+  average_right_lane_confidence?: number | null;
+  timeline?: TimelineSegment[];
   analysis_available?: boolean;
   environment_category?: string;
   infrastructure?: InfrastructureAnalysis;
@@ -82,6 +88,34 @@ export interface SessionReportResponse {
   infrastructure_evaluation?: string;
   lane_keeping?: { percentage: number; available_frames: number; total_frames: number } | null;
   supplementary_mask_validation_by_condition?: Record<string, Record<string, number | null>>;
+}
+
+export interface TimelineSegment {
+  type: 'SAFE' | 'DRIFTING' | 'BREACH' | 'UNCERTAIN' | string;
+  status: LaneStatus;
+  lane_visibility: LaneVisibility;
+  start_frame: number;
+  end_frame: number;
+  start_sec: number;
+  end_sec: number;
+}
+
+export interface FrameAnalysis {
+  frame: number;
+  timestamp_sec: number;
+  status: LaneStatus;
+  lane_visibility: LaneVisibility;
+  analysis_available: boolean;
+  unavailability_reason: string | null;
+  normalized_offset: number | null;
+  confidence: number | null;
+  left_lane_confidence: number | null;
+  right_lane_confidence: number | null;
+  left_lane: Array<[number, number]> | null;
+  right_lane: Array<[number, number]> | null;
+  lane_center_x: number | null;
+  reference_y: number | null;
+  latency_ms: number;
 }
 
 export interface LiveFrameRequest {

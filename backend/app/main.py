@@ -7,7 +7,9 @@ import csv
 import io
 import json
 import mmap
+import mimetypes
 import os
+import struct
 import threading
 import time
 import uuid
@@ -17,7 +19,7 @@ from pathlib import Path
 
 import cv2
 import numpy as np
-from fastapi import FastAPI, HTTPException, Request, WebSocket, WebSocketDisconnect
+from fastapi import FastAPI, HTTPException, Query, Request, WebSocket, WebSocketDisconnect
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import FileResponse, JSONResponse, StreamingResponse
 
@@ -204,7 +206,9 @@ def create_app(*, predictor=None, settings=None):
             output_path = folder / "annotated.mp4"
             app.state.sessions[session_id] = {"session_id": session_id, "status": "queued",
                 "progress_pct": 0.0, "frames_processed": 0, "total_frames": total_frames or None,
-                "error": None, "input_path": input_path, "output_path": None, "report_path": None}
+                "error": None, "input_path": input_path, "output_path": None, "report_path": None,
+                "frame_analysis_path": folder / "frame_analysis.jsonl",
+                "frame_index_path": folder / "frame_analysis.index"}
             app.state.executor.submit(_run_video_job, session_id, input_path, output_path,
                                       fps, total_frames, app)
             return {"session_id": session_id, "status": "queued", "filename": Path(filename).name}
@@ -253,6 +257,38 @@ def create_app(*, predictor=None, settings=None):
             filename=f"{session_id}_annotated.mp4",
             content_disposition_type="inline",
         )
+
+    @app.get("/api/sessions/{session_id}/original-video")
+    async def session_original_video(session_id: str):
+        item = session_or_404(session_id)
+        path = item.get("input_path")
+        if not path or not Path(path).is_file():
+            raise HTTPException(404, "original video is unavailable")
+        media_type = mimetypes.guess_type(str(path))[0] or "application/octet-stream"
+        return FileResponse(path, media_type=media_type, content_disposition_type="inline")
+
+    @app.get("/api/sessions/{session_id}/frames")
+    def session_frames(
+        session_id: str,
+        start_frame: int = Query(0, ge=0),
+        limit: int = Query(300, ge=1, le=1000),
+    ):
+        item = session_or_404(session_id)
+        if item["status"] != "completed":
+            raise HTTPException(409, "frame analysis is not ready")
+        data_path = item.get("frame_analysis_path")
+        index_path = item.get("frame_index_path")
+        if not data_path or not Path(data_path).is_file() or not index_path or not Path(index_path).is_file():
+            raise HTTPException(404, "frame analysis is unavailable")
+        frames = []
+        with Path(index_path).open("rb") as index_file, Path(data_path).open("rb") as data_file:
+            index_file.seek(start_frame * 8)
+            offsets = index_file.read(limit * 8)
+            for position in range(0, len(offsets), 8):
+                data_file.seek(struct.unpack("<Q", offsets[position:position + 8])[0])
+                frames.append(json.loads(data_file.readline()))
+        return {"session_id": session_id, "start_frame": start_frame,
+                "total_frames": item.get("total_frames", 0), "frames": frames}
 
     @app.websocket("/ws/live")
     async def live(websocket: WebSocket):
@@ -464,11 +500,8 @@ def _run_video_job(session_id, input_path, output_path, fps, total_frames, app):
     except Exception as exc:
         session.update(status="failed", error=str(exc))
     finally:
-        try:
-            input_path.unlink(missing_ok=True)
-        finally:
-            with app.state.jobs_lock:
-                app.state.upload_active = False
+        with app.state.jobs_lock:
+            app.state.upload_active = False
 
 
 def _validate_video_frame_dimensions(width: int, height: int) -> tuple[int, int]:
@@ -498,27 +531,88 @@ def _process_video(session_id, input_path, output_path, fps, total_frames, app):
     count = valid = outside = 0
     visibility_counts = {}
     unavailable_reasons = {}
+    timeline_segments = []
+    current_segment = None
+    offset_sum = left_confidence_sum = right_confidence_sum = 0.0
+    offset_count = left_confidence_count = right_confidence_count = 0
     model_ms = 0.0; started = time.perf_counter()
+    frame_analysis_path = Path(session["frame_analysis_path"])
+    frame_index_path = Path(session["frame_index_path"])
     try:
-        while True:
-            ok, frame = cap.read()
-            if not ok:
-                break
-            with app.state.inference_lock:
-                result = pipe.process(frame, count / fps)
-            writer.write(result["annotated"]); count += 1
-            model_ms += result["latency_ms"]
-            visibility_counts[result["lane_visibility"]] = visibility_counts.get(result["lane_visibility"], 0) + 1
-            reason = result["unavailability_reason"]
-            if reason:
-                unavailable_reasons[reason] = unavailable_reasons.get(reason, 0) + 1
-            valid += int(result["normalized_offset"] is not None)
-            outside += int(result["status"].startswith("BREACH"))
-            session["frames_processed"] = count
-            session["progress_pct"] = min(99.9, count / total_frames * 100) if total_frames else 0
-        pipe.finish()
-    finally:
-        cap.release(); writer.release()
+        with frame_analysis_path.open("wb") as frame_file, frame_index_path.open("wb") as index_file:
+            try:
+                while True:
+                    ok, frame = cap.read()
+                    if not ok:
+                        break
+                    timestamp = count / fps
+                    with app.state.inference_lock:
+                        result = pipe.process(frame, timestamp)
+                    writer.write(result["annotated"])
+                    geometry = result["geometry"]
+                    frame_record = {
+                        "frame": count, "timestamp_sec": timestamp,
+                        "status": result["status"], "lane_visibility": result["lane_visibility"],
+                        "analysis_available": result["analysis_available"],
+                        "unavailability_reason": result["unavailability_reason"],
+                        "normalized_offset": result["normalized_offset"],
+                        "confidence": result["confidence"],
+                        "left_lane_confidence": result["left_lane_confidence"],
+                        "right_lane_confidence": result["right_lane_confidence"],
+                        "left_lane": geometry["left_lane"] if geometry else None,
+                        "right_lane": geometry["right_lane"] if geometry else None,
+                        "lane_center_x": geometry["lane_center_x"] if geometry else None,
+                        "reference_y": geometry["reference_y"] if geometry else None,
+                        "latency_ms": result["latency_ms"],
+                    }
+                    index_file.write(struct.pack("<Q", frame_file.tell()))
+                    frame_file.write(json.dumps(frame_record, separators=(",", ":")).encode("utf-8") + b"\n")
+
+                    visibility = result["lane_visibility"]
+                    state = result["status"]
+                    segment_type = ("UNCERTAIN" if visibility != "LANES_VISIBLE" else
+                                    "BREACH" if state.startswith("BREACH") else
+                                    "DRIFTING" if state.startswith("DRIFTING") else "SAFE")
+                    segment_key = (segment_type, visibility, state)
+                    if current_segment is None or current_segment["_key"] != segment_key:
+                        if current_segment is not None:
+                            timeline_segments.append({k: v for k, v in current_segment.items() if k != "_key"})
+                        current_segment = {"_key": segment_key, "type": segment_type,
+                            "status": state, "lane_visibility": visibility,
+                            "start_frame": count, "end_frame": count,
+                            "start_sec": timestamp, "end_sec": timestamp}
+                    else:
+                        current_segment["end_frame"] = count
+                        current_segment["end_sec"] = timestamp
+
+                    model_ms += result["latency_ms"]
+                    visibility_counts[visibility] = visibility_counts.get(visibility, 0) + 1
+                    reason = result["unavailability_reason"]
+                    if reason:
+                        unavailable_reasons[reason] = unavailable_reasons.get(reason, 0) + 1
+                    if result["normalized_offset"] is not None:
+                        offset_sum += result["normalized_offset"]
+                        offset_count += 1
+                        valid += 1
+                        outside += int(abs(result["normalized_offset"]) >= 1.0)
+                    if result["left_lane_confidence"] is not None:
+                        left_confidence_sum += result["left_lane_confidence"]
+                        left_confidence_count += 1
+                    if result["right_lane_confidence"] is not None:
+                        right_confidence_sum += result["right_lane_confidence"]
+                        right_confidence_count += 1
+                    count += 1
+                    session["frames_processed"] = count
+                    session["progress_pct"] = min(99.9, count / total_frames * 100) if total_frames else 0
+                pipe.finish()
+            finally:
+                cap.release(); writer.release()
+    except Exception:
+        frame_analysis_path.unlink(missing_ok=True)
+        frame_index_path.unlink(missing_ok=True)
+        raise
+    if current_segment is not None:
+        timeline_segments.append({k: v for k, v in current_segment.items() if k != "_key"})
     if count == 0:
         raise ValueError("video contains no readable frames")
     events = pipe.events.snapshot()
@@ -533,6 +627,12 @@ def _process_video(session_id, input_path, output_path, fps, total_frames, app):
     report = {"session_id": session_id, "duration_sec": count / fps, "fps": fps,
         "total_frames": count, "frames_valid_lanes": valid,
         "analysis_available": valid > 0,
+        "average_lane_offset": offset_sum / offset_count if offset_count else None,
+        "average_left_lane_confidence": left_confidence_sum / left_confidence_count if left_confidence_count else None,
+        "average_right_lane_confidence": right_confidence_sum / right_confidence_count if right_confidence_count else None,
+        "original_video_url": f"/api/sessions/{session_id}/original-video",
+        "frame_analysis_url": f"/api/sessions/{session_id}/frames",
+        "timeline": timeline_segments,
         "lane_visibility_counts": visibility_counts,
         "unavailability_reason_counts": unavailable_reasons,
         "environment_category": "UNKNOWN",
@@ -573,7 +673,8 @@ def _process_video(session_id, input_path, output_path, fps, total_frames, app):
     report_path = folder / "report.json"
     report_path.write_text(json.dumps(report, indent=2), encoding="utf-8")
     session.update(status="completed", progress_pct=100.0, total_frames=count,
-                   report_path=report_path, output_path=output_path)
+                   report_path=report_path, output_path=output_path,
+                   frame_analysis_path=frame_analysis_path, frame_index_path=frame_index_path)
 
 
 app = create_app()

@@ -9,7 +9,7 @@ An end-to-end, real-time **Lane Detection and Lane Keeping** web application bac
 ## Core Capabilities
 
 - **Mode A — Live Camera Detection:** Supports both **built-in webcams** and **external USB cameras** (forward-facing road view) streamed via WebSocket to the FastAPI backend for real-time lane detection and lane-keeping status updates.
-- **Mode B — Video Upload & Analysis:** Validates uploaded driving videos, processes them frame-by-frame using the **exact same** ML inference and lane-keeping pipeline, generates an annotated output video, and produces a downloadable session report.
+- **Mode B — Video Upload & Analysis:** Preserves the original upload, processes every frame with the shared inference pipeline, retains timestamped per-frame lane evidence, and returns synchronized original/analyzed playback, state timeline, event seeking, and a downloadable report.
 - **No Mock Predictions:** All displayed lane overlays, breach alerts, FPS/latency metrics, and reports come directly from actual model inference outputs.
 
 ---
