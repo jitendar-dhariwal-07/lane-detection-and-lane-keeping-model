@@ -1,5 +1,6 @@
 import type {
   HealthResponse,
+  ImageInferenceResponse,
   FrameAnalysis,
   ModelInfoResponse,
   SessionReportResponse,
@@ -49,6 +50,20 @@ export async function fetchModelInfo(): Promise<ModelInfoResponse> {
   const res = await fetch(`${API_BASE_URL}/api/model/info`);
   if (!res.ok) throw new ApiError(await parseErrorDetail(res), res.status);
   return res.json();
+}
+
+export async function analyzeImage(file: File): Promise<ImageInferenceResponse> {
+  const body = new FormData();
+  body.append('file', file);
+  let response: Response;
+  try {
+    response = await fetch(`${API_BASE_URL}/api/infer/image`, { method: 'POST', body });
+  } catch (error) {
+    if (error instanceof TypeError) throw new Error(`Could not reach the LaneGuard backend at ${API_BASE_URL}.`);
+    throw error;
+  }
+  if (!response.ok) throw new ApiError(await parseErrorDetail(response), response.status);
+  return response.json();
 }
 
 export function validateVideoFile(file: File): string | null {

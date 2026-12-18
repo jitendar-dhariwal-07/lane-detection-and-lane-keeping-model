@@ -4,8 +4,9 @@ import type { HealthResponse, ModelInfoResponse } from './api/types';
 import { LiveCameraPanel } from './components/LiveCameraPanel';
 import { VideoUploadPanel } from './components/VideoUploadPanel';
 import { LaneGuardIntro } from './components/LaneGuardIntro';
+import { ImageAnalysisPanel } from './components/ImageAnalysisPanel';
 
-type ActiveTab = 'live' | 'upload';
+type ActiveTab = 'live' | 'upload' | 'image';
 
 export function App() {
   const [activeTab, setActiveTab] = useState<ActiveTab>('live');
@@ -132,12 +133,16 @@ export function App() {
           <button type="button" role="tab" id="tab-upload" aria-label="Mode B: Video Upload & Report" aria-controls="panel-upload" aria-selected={activeTab === 'upload'} className={`tab-btn ${activeTab === 'upload' ? 'is-active' : ''}`} onClick={() => setActiveTab('upload')}>
             <NavIcon name="upload" /><span><small>MODE B</small>Video analysis</span>
           </button>
+          <button type="button" role="tab" id="tab-image" aria-label="Image analysis" aria-controls="panel-image" aria-selected={activeTab === 'image'} className={`tab-btn ${activeTab === 'image' ? 'is-active' : ''}`} onClick={() => setActiveTab('image')}>
+            <NavIcon name="image" /><span><small>MODE C</small>Image analysis</span>
+          </button>
           <p className="nav-footnote">LANE EVIDENCE<br />Model-based monitoring</p>
         </nav>
 
         <main className="main-content" id={`panel-${activeTab}`} role="tabpanel" aria-labelledby={`tab-${activeTab}`} tabIndex={0}>
           {activeTab === 'live' && <LiveCameraPanel />}
           {activeTab === 'upload' && <VideoUploadPanel />}
+          {activeTab === 'image' && <ImageAnalysisPanel />}
         </main>
       </div>
       </div>
@@ -146,10 +151,11 @@ export function App() {
   );
 }
 
-function NavIcon({ name }: { name: 'camera' | 'upload' }) {
+function NavIcon({ name }: { name: 'camera' | 'upload' | 'image' }) {
   const common = { width: 20, height: 20, viewBox: '0 0 24 24', fill: 'none', stroke: 'currentColor', strokeWidth: 1.7, strokeLinecap: 'round' as const, strokeLinejoin: 'round' as const, 'aria-hidden': true as const };
   if (name === 'camera') return <svg {...common}><path d="M4 7.5h3l1.5-2h7l1.5 2h3v11H4z" /><circle cx="12" cy="13" r="3.5" /></svg>;
   if (name === 'upload') return <svg {...common}><path d="M12 15V4m0 0L8 8m4-4 4 4" /><path d="M5 14v5h14v-5" /></svg>;
+  if (name === 'image') return <svg {...common}><rect x="3.5" y="4" width="17" height="16" rx="2" /><circle cx="9" cy="10" r="1.5" /><path d="m5 17 5-5 3 3 2-2 4 4" /></svg>;
   return <svg {...common}><path d="M12 4v16M4 12h16" /></svg>;
 }
 

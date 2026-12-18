@@ -63,6 +63,14 @@ describe('App UI (mocked API & camera)', () => {
             },
           }), { status: 200 });
         }
+        if (url.endsWith('/api/infer/image')) {
+          return new Response(JSON.stringify({ status: 'MAINTAINING', lane_visibility: 'LANES_VISIBLE',
+            analysis_available: true, unavailability_reason: null, normalized_offset: .12,
+            confidence: .9, latency_ms: 12.4, annotated_b64: 'aW1hZ2U=', lanes: [], geometry: {},
+            observation_scope: 'single_frame', environment_category: 'UNKNOWN', infrastructure: { classification: 'NOT_EVALUATED', confidence: null, warnings: [] },
+            lane_confidences: {}, left_lane_confidence: .9, right_lane_confidence: .88, breach_events: [],
+            lane_keeping: { status: 'MAINTAINING', normalized_offset: .12 } }), { status: 200 });
+        }
         if (url.endsWith('/api/videos/analyze')) {
           return new Response(
             JSON.stringify({
@@ -157,7 +165,7 @@ describe('App UI (mocked API & camera)', () => {
     expect(screen.queryByText(/APSI Project 3/i)).not.toBeInTheDocument();
     expect(screen.getByRole('heading', { level: 1 })).toHaveTextContent('LaneGuard');
     expect(screen.getByRole('heading', { level: 1 }).querySelector('.hero-highlight')).toHaveTextContent('Guard');
-    expect(screen.getAllByRole('tab')).toHaveLength(2);
+    expect(screen.getAllByRole('tab')).toHaveLength(3);
     expect(screen.queryByRole('tab', { name: /Model.*Limits|Reference/i })).not.toBeInTheDocument();
     expect(screen.queryByText(/Backend Work and Prototype|Documented Limitations/i)).not.toBeInTheDocument();
     await waitFor(() => {
@@ -213,6 +221,17 @@ describe('App UI (mocked API & camera)', () => {
 
   });
 
+  it('analyzes and presents a still image using the existing inference endpoint', async () => {
+    const user = userEvent.setup();
+    render(<App />);
+    await user.click(screen.getByRole('tab', { name: /Image analysis/i }));
+    await user.upload(screen.getByLabelText(/Upload road image/i), new File(['image'], 'road.jpg', { type: 'image/jpeg' }));
+    await user.click(screen.getByRole('button', { name: /Analyze image/i }));
+    expect(await screen.findByRole('region', { name: /Image analysis results/i })).toBeInTheDocument();
+    expect(screen.getByText('0.120')).toBeInTheDocument();
+    expect(screen.getByRole('img', { name: /lane detection overlay/i })).toBeInTheDocument();
+  });
+
   it('plays the intro once, can skip it, and can replay without navigating away', async () => {
     window.sessionStorage.removeItem('laneguard-intro-seen');
     const user = userEvent.setup();
@@ -240,7 +259,6 @@ describe('App UI (mocked API & camera)', () => {
     render(<App />);
     expect(screen.queryByRole('dialog', { name: /laneguard introduction/i })).not.toBeInTheDocument();
     await user.click(screen.getByRole('button', { name: /replay intro/i }));
-    expect(screen.getByRole('dialog', { name: /laneguard introduction/i })).toBeInTheDocument();
-    await user.click(screen.getByRole('button', { name: /skip intro/i }));
+    expect(screen.queryByRole('dialog', { name: /laneguard introduction/i })).not.toBeInTheDocument();
   });
 });

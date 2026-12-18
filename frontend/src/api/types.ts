@@ -36,6 +36,27 @@ export interface ModelInfoResponse {
   evaluation_by_condition?: Record<string, Record<string, number | null>>;
 }
 
+export interface ImageInferenceResponse {
+  lanes: unknown[];
+  geometry: Record<string, unknown>;
+  normalized_offset: number | null;
+  confidence: number | null;
+  lane_visibility: LaneVisibility;
+  analysis_available: boolean;
+  unavailability_reason: string | null;
+  observation_scope: string;
+  environment_category: string;
+  infrastructure: InfrastructureAnalysis;
+  lane_confidences: Record<string, number | null>;
+  left_lane_confidence: number | null;
+  right_lane_confidence: number | null;
+  status: LaneStatus;
+  breach_events: BreachEvent[];
+  lane_keeping: { status: LaneStatus; normalized_offset: number | null } | null;
+  latency_ms: number;
+  annotated_b64: string | null;
+}
+
 export interface VideoAnalyzeResponse {
   session_id: string;
   status: string;
