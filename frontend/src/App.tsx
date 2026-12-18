@@ -125,18 +125,17 @@ export function App() {
       )}
 
       <div className="app-workspace">
-        <nav className="tab-nav" aria-label="Application modes" role="tablist">
-          <p className="nav-caption">MONITORING MODES</p>
+        <nav className={`tab-nav gear-console gear-console--${activeTab}`} aria-label="Application modes" role="tablist">
           <button type="button" role="tab" id="tab-live" aria-label="Mode A: Live Camera" aria-controls="panel-live" aria-selected={activeTab === 'live'} className={`tab-btn ${activeTab === 'live' ? 'is-active' : ''}`} onClick={() => setActiveTab('live')}>
             <NavIcon name="camera" /><span><small>MODE A</small>Live camera</span>
           </button>
+          <div className="gear-shifter" aria-hidden="true"><span className="gear-slot" /><span className="gear-lever"><span className="gear-knob">LG</span></span></div>
           <button type="button" role="tab" id="tab-upload" aria-label="Mode B: Video Upload & Report" aria-controls="panel-upload" aria-selected={activeTab === 'upload'} className={`tab-btn ${activeTab === 'upload' ? 'is-active' : ''}`} onClick={() => setActiveTab('upload')}>
             <NavIcon name="upload" /><span><small>MODE B</small>Video analysis</span>
           </button>
-          <button type="button" role="tab" id="tab-image" aria-label="Image analysis" aria-controls="panel-image" aria-selected={activeTab === 'image'} className={`tab-btn ${activeTab === 'image' ? 'is-active' : ''}`} onClick={() => setActiveTab('image')}>
+          <button type="button" role="tab" id="tab-image" aria-label="Image analysis" aria-controls="panel-image" aria-selected={activeTab === 'image'} className={`tab-btn image-tab ${activeTab === 'image' ? 'is-active' : ''}`} onClick={() => setActiveTab('image')}>
             <NavIcon name="image" /><span><small>MODE C</small>Image analysis</span>
           </button>
-          <p className="nav-footnote">LANE EVIDENCE<br />Model-based monitoring</p>
         </nav>
 
         <main className="main-content" id={`panel-${activeTab}`} role="tabpanel" aria-labelledby={`tab-${activeTab}`} tabIndex={0}>

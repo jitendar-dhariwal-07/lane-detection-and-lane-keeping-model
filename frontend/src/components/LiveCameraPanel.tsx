@@ -228,8 +228,9 @@ export function LiveCameraPanel() {
 
   return (
     <section className="panel" aria-label="Live Camera Lane Monitoring">
-      <div className="panel-header">
+      <div className="panel-header live-panel-header">
         <div>
+          <p className="eyebrow">LIVE ROAD MONITOR / MODE A</p>
           <h2>Mode A — Live Camera Detection</h2>
           <p className="muted">
             Supports built-in and external USB cameras (forward-facing road view). Single-in-flight
@@ -305,11 +306,12 @@ export function LiveCameraPanel() {
             />
           ) : (
             <div className="empty-stage">
-              <p>
+              <div className="empty-road-mark" aria-hidden="true"><span /></div>
+              <div className="empty-stage-caption"><span className="metric-label">FORWARD CAMERA / {isRunning ? connState.toUpperCase() : 'STANDBY'}</span><p>
                 {isRunning
                   ? `Waiting for backend frame (${connState})...`
                   : 'Select a camera and click "Start Live Detection" to stream frames to /ws/live.'}
-              </p>
+              </p></div>
             </div>
           )}
         </div>

@@ -193,6 +193,7 @@ describe('App UI (mocked API & camera)', () => {
     render(<App />);
 
     await user.click(screen.getByRole('tab', { name: /Mode B: Video Upload/i }));
+    expect(document.querySelector('.gear-console')).toHaveClass('gear-console--upload');
     const fileInput = screen.getByLabelText(/Upload driving video/i);
     const validFile = new File([new Uint8Array(512)], 'sample.mp4', { type: 'video/mp4' });
     await user.upload(fileInput, validFile);
@@ -225,6 +226,7 @@ describe('App UI (mocked API & camera)', () => {
     const user = userEvent.setup();
     render(<App />);
     await user.click(screen.getByRole('tab', { name: /Image analysis/i }));
+    expect(document.querySelector('.gear-console')).toHaveClass('gear-console--image');
     await user.upload(screen.getByLabelText(/Upload road image/i), new File(['image'], 'road.jpg', { type: 'image/jpeg' }));
     await user.click(screen.getByRole('button', { name: /Analyze image/i }));
     expect(await screen.findByRole('region', { name: /Image analysis results/i })).toBeInTheDocument();
