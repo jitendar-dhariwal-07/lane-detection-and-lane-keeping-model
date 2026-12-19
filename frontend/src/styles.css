@@ -535,11 +535,19 @@ progress::-moz-progress-bar { border-radius: 999px; background: var(--burgundy);
 .intro-kicker,.intro-readout { color:var(--cyan); }
 .intro-caption { color:var(--text); font-size:.65rem; font-weight:730; letter-spacing:.16em; }
 .intro-magnifier { position:absolute; z-index:6; top:19%; left:8%; display:flex; align-items:flex-start; width:84px; height:100px; opacity:0; animation:magnifier-scan 2.7s cubic-bezier(.2,.75,.25,1) 6.05s forwards; }
-.magnifier-lens { position:relative; display:grid; width:64px; height:64px; place-items:center; border:3px solid var(--cyan); border-radius:50%; background:radial-gradient(circle at 34% 28%,rgba(255,255,255,.24),rgba(67,188,205,.12) 50%,rgba(5,13,22,.25)); box-shadow:0 0 20px rgba(67,188,205,.46),inset 0 0 15px rgba(67,188,205,.25); }
-.magnifier-crosshair { width:30px; height:30px; border:1px solid rgba(185,247,250,.8); border-radius:50%; background:linear-gradient(90deg,transparent 48%,rgba(185,247,250,.72) 49% 51%,transparent 52%),linear-gradient(transparent 48%,rgba(185,247,250,.72) 49% 51%,transparent 52%); }
-.magnifier-handle { width:10px; height:38px; margin:52px 0 0 -7px; border-radius:8px; background:linear-gradient(90deg,#568392,var(--cyan),#23434f); box-shadow:0 0 10px rgba(67,188,205,.32); transform:rotate(-42deg); transform-origin:top; }
+.magnifier-lens { position:relative; display:grid; width:72px; height:72px; flex:none; place-items:center; border:5px solid transparent; border-radius:50%; background:linear-gradient(145deg,#d9fbff 2%,#458799 20%,#102332 38%,#91dce5 50%,#1b3848 72%,#d0faff 96%) border-box; box-shadow:0 0 0 1px rgba(3,10,17,.9),0 0 22px rgba(67,188,205,.5),inset 0 1px 3px #efffff; }
+.magnifier-lens::before { position:absolute; inset:3px; border:1px solid rgba(222,252,255,.82); border-radius:50%; content:''; }
+.magnifier-glass { position:relative; display:grid; width:56px; height:56px; overflow:hidden; place-items:center; border:1px solid rgba(175,244,250,.7); border-radius:50%; background:radial-gradient(ellipse at 32% 23%,rgba(232,255,255,.48),rgba(66,181,199,.18) 24%,rgba(7,36,52,.56) 68%,rgba(3,12,21,.8)); box-shadow:inset 0 0 14px rgba(85,221,234,.35); }
+.magnifier-glass::before { position:absolute; top:5px; left:8px; width:25px; height:9px; border-radius:50%; content:''; background:linear-gradient(180deg,rgba(255,255,255,.5),rgba(255,255,255,0)); transform:rotate(-38deg); }
+.magnifier-glass::after { position:absolute; top:0; bottom:0; left:-35%; width:23%; content:''; background:linear-gradient(90deg,transparent,rgba(222,255,255,.55),transparent); transform:skewX(-22deg); animation:magnifier-glass-sweep 1.2s ease-in-out 6.3s both; }
+.magnifier-crosshair { position:relative; z-index:1; width:28px; height:28px; border:1px solid rgba(190,250,255,.86); border-radius:50%; background:linear-gradient(90deg,transparent 48%,rgba(185,247,250,.8) 49% 51%,transparent 52%),linear-gradient(transparent 48%,rgba(185,247,250,.8) 49% 51%,transparent 52%); box-shadow:0 0 8px rgba(67,188,205,.72); }
+.magnifier-crosshair::before,.magnifier-crosshair::after { position:absolute; top:50%; left:50%; width:4px; height:4px; border:1px solid #e7feff; border-radius:50%; content:''; transform:translate(-50%,-50%); }
+.magnifier-crosshair::after { width:12px; height:12px; border-color:rgba(231,254,255,.52); }
+.magnifier-glint { position:absolute; z-index:2; top:9px; left:12px; width:22px; height:7px; border-top:1px solid rgba(255,255,255,.85); border-radius:50%; transform:rotate(-40deg); }
+.magnifier-handle { position:relative; width:13px; height:48px; margin:55px 0 0 -2px; border:1px solid #96c7d1; border-radius:7px; background:linear-gradient(90deg,#102431 0%,#528696 24%,#d0f6f8 45%,#387080 65%,#0b1a27 100%); box-shadow:2px 5px 10px rgba(0,0,0,.48),0 0 7px rgba(67,188,205,.36); transform:rotate(-42deg); transform-origin:top; }
+.magnifier-handle::after { position:absolute; inset:7px 3px; border-top:1px solid rgba(224,251,255,.58); border-bottom:1px solid rgba(224,251,255,.28); border-radius:4px; content:''; }
 .intro-car { position:absolute; z-index:3; top:49%; left:50%; width:clamp(200px,30vw,390px); opacity:0; transform:translate(-50%,-50%) scale(.08); transform-origin:50% 60%; animation:intro-car-approach 4.6s cubic-bezier(.14,.68,.18,1) .55s forwards; }
-.intro-car svg { display:block; width:100%; overflow:visible; filter:drop-shadow(0 16px 20px rgba(0,0,0,.62)); }
+.intro-car svg { display:block; width:100%; overflow:visible; filter:drop-shadow(0 16px 20px rgba(0,0,0,.62)) drop-shadow(0 0 8px rgba(67,188,205,.12)); }
 .intro-bottomline { z-index:8; color:var(--cream); }
 .intro-skip { z-index:10; border-color:rgba(67,188,205,.62); background:rgba(8,19,31,.72); backdrop-filter:blur(8px); }
 @keyframes intro-horizon-glow { 30%,76% { opacity:1; } 100% { opacity:.35; } }
@@ -547,6 +555,7 @@ progress::-moz-progress-bar { border-radius: 999px; background: var(--burgundy);
 @keyframes intro-title-reveal { to { opacity:1; transform:translateY(0); } }
 @keyframes inspect-letter { 0%,100% { color:var(--text); text-shadow:0 8px 28px rgba(0,0,0,.32); } 35%,75% { color:#b7f8fb; text-shadow:0 0 22px rgba(67,188,205,.9),0 0 40px rgba(67,188,205,.4); transform:scale(1.08); } }
 @keyframes magnifier-scan { 0% { left:8%; opacity:0; transform:scale(.75); } 10% { opacity:1; } 88% { left:88%; opacity:1; transform:scale(1); } 100% { left:90%; opacity:0; transform:scale(.92); } }
+@keyframes magnifier-glass-sweep { 0% { left:-35%; opacity:0; } 12% { opacity:.9; } 72% { opacity:.75; } 100% { left:120%; opacity:0; } }
 @keyframes intro-scene-exit { to { opacity:0; visibility:hidden; transform:scale(1.025); } }
 @media(max-width:700px) { .intro-brand { top:20%; } .intro-car { width:clamp(190px,52vw,290px); } .intro-magnifier { top:22%; transform:scale(.72); transform-origin:left top; } .intro-bottomline { font-size:.45rem; letter-spacing:.08em; } }
 @media(prefers-reduced-motion:reduce) { .intro-overlay { animation:none; } .intro-overlay .intro-horizon-glow,.intro-overlay .intro-road-lines,.intro-overlay .intro-car,.intro-overlay .intro-brand,.intro-overlay .intro-magnifier,.intro-overlay .intro-letter { animation:none; opacity:1; } .intro-overlay .intro-car { top:71%; transform:translate(-50%,-50%) scale(.7); } .intro-overlay .intro-brand { transform:none; } }

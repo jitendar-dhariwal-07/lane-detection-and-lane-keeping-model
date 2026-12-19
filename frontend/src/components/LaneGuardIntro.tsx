@@ -47,20 +47,40 @@ export function LaneGuardIntro({ onSkip }: LaneGuardIntroProps) {
       </div>
 
       <div className="intro-magnifier" aria-hidden="true">
-        <span className="magnifier-lens"><span className="magnifier-crosshair" /></span>
+        <span className="magnifier-lens">
+          <span className="magnifier-glass"><span className="magnifier-crosshair" /></span>
+          <i className="magnifier-glint" />
+        </span>
         <span className="magnifier-handle" />
       </div>
 
       <div className="intro-car" aria-hidden="true">
         <svg viewBox="0 0 260 210" role="presentation">
-          <ellipse cx="130" cy="192" rx="111" ry="13" fill="#020811" opacity=".72" />
-          <path d="m38 151 10-49c4-18 17-31 34-38l16-23c6-9 15-14 27-14h10c12 0 21 5 27 14l16 23c17 7 30 20 34 38l10 49-13 23H51z" fill="#102131" stroke="#63e7f2" strokeWidth="4" />
-          <path d="m85 67 19-27c5-7 11-10 20-10h12c9 0 15 3 20 10l19 27-11 43H96z" fill="#263f51" stroke="#b8f5fa" strokeWidth="3" />
-          <path d="M130 34v76M94 111h72" fill="none" stroke="#7796a6" strokeWidth="2" />
-          <path d="m51 126 35-10h88l35 10-5 18-27 8H83l-27-8z" fill="#07111b" stroke="#557286" strokeWidth="3" />
-          <path d="m48 119 37-8-8 16-31 8zM212 119l-37-8 8 16 31 8z" fill="#ffd04b" />
-          <path d="M88 156h84l-12 21H100z" fill="#07111b" stroke="#43bccc" strokeWidth="3" />
-          <path d="M55 94h-9m168 0h-9" stroke="#dcecf0" strokeWidth="5" strokeLinecap="round" />
+          <defs>
+            <linearGradient id="car-body" x1="0" x2="1" y1="0" y2="1"><stop stopColor="#496779"/><stop offset=".3" stopColor="#182f40"/><stop offset=".68" stopColor="#0b1a27"/><stop offset="1" stopColor="#314b59"/></linearGradient>
+            <linearGradient id="car-glass" x1="0" x2=".8" y1="0" y2="1"><stop stopColor="#a5e6ed" stopOpacity=".78"/><stop offset=".22" stopColor="#36586c"/><stop offset=".72" stopColor="#152b3d"/><stop offset="1" stopColor="#07121c"/></linearGradient>
+            <linearGradient id="car-light" x1="0" x2="1"><stop stopColor="#fff9d1"/><stop offset=".5" stopColor="#ffd34f"/><stop offset="1" stopColor="#f28d26"/></linearGradient>
+            <linearGradient id="car-chrome" x1="0" x2="0" y1="0" y2="1"><stop stopColor="#e4f5f7"/><stop offset=".45" stopColor="#557384"/><stop offset=".7" stopColor="#c1d6dc"/><stop offset="1" stopColor="#334c5d"/></linearGradient>
+            <filter id="car-shadow" x="-.3" y="-.3" width="1.6" height="1.8"><feGaussianBlur stdDeviation="5"/></filter>
+          </defs>
+          <ellipse cx="130" cy="191" rx="103" ry="12" fill="#020811" opacity=".8" filter="url(#car-shadow)" />
+          <g fill="#050a10" stroke="#738a96" strokeWidth="2">
+            <path d="M34 135q-8 5-9 18l3 24q2 8 11 8h20q9 0 11-10l3-30z"/><path d="M226 135q8 5 9 18l-3 24q-2 8-11 8h-20q-9 0-11-10l-3-30z"/>
+          </g>
+          <path d="m39 150 8-48q4-23 24-36l18-11 13-25q5-10 17-13 11-3 22 0 12 3 17 13l13 25 18 11q20 13 24 36l8 48q1 11-6 19l-12 14q-7 7-19 7H76q-12 0-19-7l-12-14q-7-8-6-19z" fill="url(#car-body)" stroke="#c1d5db" strokeWidth="3" />
+          <path d="M47 126q4-24 10-37 4-8 12-13l20-12m124 62q-4-24-10-37-4-8-12-13l-20-12" fill="none" stroke="#718c9a" strokeWidth="2" opacity=".8" />
+          <path d="m82 68 18-28q5-8 14-10 16-4 32 0 9 2 14 10l18 28-9 40H91z" fill="url(#car-glass)" stroke="#d8eef0" strokeWidth="2.5" />
+          <path d="m99 64 13-23q3-5 9-6l-8 67H94z" fill="#d9fbff" opacity=".13" />
+          <path d="M130 36v70M90 109h80" fill="none" stroke="#91aeba" strokeWidth="2" opacity=".8" />
+          <path d="m42 103-16-8q-5-2-8 2l-2 9q0 4 5 5l20 3zm176 0 16-8q5-2 8 2l2 9q0 4-5 5l-20 3z" fill="url(#car-body)" stroke="#aec4ca" strokeWidth="2" />
+          <path d="m49 123 28-8 11 8-5 16-33 8-8-8zM211 123l-28-8-11 8 5 16 33 8 8-8z" fill="#b8d3dc" stroke="#e4f7f8" strokeWidth="2" />
+          <path d="m52 126 20-6 7 4-4 9-24 7-4-4zM208 126l-20-6-7 4 4 9 24 7 4-4z" fill="url(#car-light)" />
+          <path d="m83 143 11-5h72l11 5-6 17H89z" fill="#08131e" stroke="#6a8797" strokeWidth="2" />
+          <path d="M99 146h62m-58 5h54m-49 5h44" stroke="url(#car-chrome)" strokeWidth="2" strokeLinecap="round" />
+          <path d="M120 137h20l-3 5h-14z" fill="#63e7f2" stroke="#d7fbff" strokeWidth="1" />
+          <path d="M75 166q55 12 110 0l-10 15H85z" fill="#101d27" stroke="#7993a0" strokeWidth="2" />
+          <path d="M94 180h72" stroke="#43bccc" strokeWidth="2" opacity=".8" />
+          <path d="M55 94q5-18 16-25m118 0q11 7 16 25" fill="none" stroke="#f0fbfc" strokeWidth="2" opacity=".5" />
         </svg>
       </div>
 
