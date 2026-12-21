@@ -5,6 +5,7 @@ from ml.lane_keeping.events import BreachEvents
 from ml.lane_keeping.geometry import estimate_lane
 from ml.lane_keeping.state import LaneState
 from ml.lane_keeping.temporal import OffsetSmoother
+from ml.lane_keeping.visibility import assess_lane_visibility
 
 
 class LaneKeepingPipeline:
@@ -30,6 +31,8 @@ class LaneKeepingPipeline:
         geometry = estimate_lane(lanes, confidences, w, h,
                                  reference_y_ratio=self.reference_y_ratio,
                                  min_confidence=self.min_confidence)
+        visibility = assess_lane_visibility(lanes, confidences, geometry,
+                                            min_confidence=self.min_confidence)
         raw = geometry["normalized_offset"] if geometry else None
         offset = self.smoother.update(raw, timestamp_sec)
         state = self.state.update(offset)
@@ -41,19 +44,67 @@ class LaneKeepingPipeline:
         frame_index = self.frames - 1
         self.events.update(state, offset, frame_index, timestamp_sec)
         annotated = image.copy()
-        colors = ((0, 220, 0), (0, 180, 255), (255, 120, 0), (255, 0, 255))
-        for i, lane in enumerate(lanes):
-            pts = np.asarray([p for p in lane if p[0] >= 0], np.int32)
-            if len(pts) > 1:
-                cv2.polylines(annotated, [pts], False, colors[i % len(colors)], 4, cv2.LINE_AA)
-        if geometry:
+        is_breach = state.startswith("BREACH")
+        is_available = bool(visibility["analysis_available"] and geometry is not None and state != "UNAVAILABLE")
+
+        if is_available:
+            # Green for reliable in-lane (MAINTAINING / DRIFTING_*), Red for BREACH_*
+            lane_color = (60, 60, 235) if is_breach else (70, 210, 90)
+            fill_alpha = 0.24 if is_breach else 0.20
+
+            left_pts = np.asarray([p for p in geometry["left_lane"] if p[0] >= 0], np.int32)
+            right_pts = np.asarray([p for p in geometry["right_lane"] if p[0] >= 0], np.int32)
+
+            if len(left_pts) > 1 and len(right_pts) > 1:
+                polygon = np.vstack([left_pts, right_pts[::-1]])
+                overlay_fill = annotated.copy()
+                cv2.fillPoly(overlay_fill, [polygon], lane_color)
+                cv2.addWeighted(overlay_fill, fill_alpha, annotated, 1.0 - fill_alpha, 0, annotated)
+
+            # Secondary detected lanes in subtle muted teal
+            for lane in lanes:
+                if lane is geometry["left_lane"] or lane is geometry["right_lane"]:
+                    continue
+                pts = np.asarray([p for p in lane if p[0] >= 0], np.int32)
+                if len(pts) > 1:
+                    cv2.polylines(annotated, [pts], False, (180, 160, 70), 2, cv2.LINE_AA)
+
+            if len(left_pts) > 1:
+                cv2.polylines(annotated, [left_pts], False, lane_color, 4, cv2.LINE_AA)
+            if len(right_pts) > 1:
+                cv2.polylines(annotated, [right_pts], False, lane_color, 4, cv2.LINE_AA)
+
             y = int(geometry["reference_y"])
             cv2.circle(annotated, (int(round(geometry["lane_center_x"])), y), 7, (255, 255, 0), -1)
-        label = f"{state}  offset={offset:+.2f}" if offset is not None else "UNAVAILABLE  lane geometry unreliable"
-        cv2.putText(annotated, label, (16, 32), cv2.FONT_HERSHEY_SIMPLEX, .7,
-                    (0, 0, 255) if state.startswith("BREACH") else (255, 255, 255), 2, cv2.LINE_AA)
+            cv2.line(annotated, (w // 2, max(0, y - 12)), (w // 2, min(h - 1, y + 12)), (255, 255, 255), 2, cv2.LINE_AA)
+        else:
+            # Uncertain / unavailable: muted amber-slate polylines, never falsely red
+            for lane in lanes:
+                pts = np.asarray([p for p in lane if p[0] >= 0], np.int32)
+                if len(pts) > 1:
+                    cv2.polylines(annotated, [pts], False, (120, 170, 210), 2, cv2.LINE_AA)
+
+        label = (
+            f"{state}  offset={offset:+.2f}"
+            if (is_available and offset is not None)
+            else "UNCERTAIN / UNAVAILABLE - lane geometry unreliable"
+        )
+        banner_bg = (25, 25, 110) if is_breach else ((25, 80, 35) if is_available else (55, 65, 80))
+        banner_fg = (255, 255, 255) if (is_breach or is_available) else (130, 200, 240)
+        cv2.rectangle(annotated, (10, 10), (min(w - 10, 620), 44), banner_bg, -1)
+        cv2.putText(annotated, label, (18, 34), cv2.FONT_HERSHEY_SIMPLEX, 0.68, banner_fg, 2, cv2.LINE_AA)
         return {
             "lanes": lanes, "confidence": geometry["confidence"] if geometry else None,
+            "lane_visibility_state": visibility["state"],
+            "confident_lane_count": visibility["confident_lane_count"],
+            "analysis_available": visibility["analysis_available"],
+            "uncertainty_reasons": visibility["uncertainty_reasons"],
+            "lane_confidence_left": geometry["left_confidence"] if geometry else None,
+            "lane_confidence_right": geometry["right_confidence"] if geometry else None,
+            "road_environment_category": None,
+            "infrastructure_detections": None,
+            "road_scene_analysis_available": False,
+            "road_scene_unavailable_reason": "no_road_scene_segmenter_configured",
             "geometry": geometry, "raw_offset": raw, "normalized_offset": offset,
             "status": state, "breach_active": state.startswith("BREACH"),
             "breach_count": len(self.events.events) + int(self.events.active is not None),

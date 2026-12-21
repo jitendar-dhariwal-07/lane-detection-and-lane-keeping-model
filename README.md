@@ -1,74 +1,128 @@
-# Lane Detection and Lane Keeping Model
+# LaneGuard
 
-**APSI Technologies Internship — Project 3 (Dec 2026 – Jan 2027)**
+**APSI Technologies Internship — Project 3**
 
-An end-to-end, real-time **Lane Detection and Lane Keeping** web application backed by a trained deep learning model. The system detects left and right road lane boundaries from driving footage, estimates the vehicle's relative lateral position, groups consecutive lane-breach frames into discrete events, and generates an objective learner-driver performance report.
+LaneGuard is a local-first lane-detection and lane-keeping engineering prototype. A trained UFLDv2-style model predicts lane lines from an image or video. A shared backend pipeline estimates image-space lane offset, classifies lane-keeping state, groups consecutive breach frames, and returns annotated media and session reports.
 
----
+It is a demonstration and evaluation project. It does not control a vehicle, provide autonomous steering, or measure calibrated physical distance.
 
-## Core Capabilities
+## Capabilities and architecture
 
-- **Mode A — Live Camera Detection:** Supports both **built-in webcams** and **external USB cameras** (forward-facing road view) streamed via WebSocket to the FastAPI backend for real-time lane detection and lane-keeping status updates.
-- **Mode B — Video Upload & Analysis:** Validates uploaded driving videos, processes them frame-by-frame using the **exact same** ML inference and lane-keeping pipeline, generates an annotated output video, and produces a downloadable session report.
-- **No Mock Predictions:** All displayed lane overlays, breach alerts, FPS/latency metrics, and reports come directly from actual model inference outputs.
-
----
-
-## Technology Stack
-
-- **Frontend:** React, TypeScript, Vite
-- **Backend:** Python, FastAPI, Uvicorn, WebSockets
-- **Computer Vision:** OpenCV, NumPy, SciPy
-- **Deep Learning:** PyTorch (candidate baseline: **UFLDv2 with ResNet-18**, subject to compatibility verification)
-- **Optimization:** ONNX Runtime (after validating the PyTorch baseline)
-- **Storage:** SQLite / JSON session metadata and reports
-- **Primary Dataset:** TuSimple
-
----
-
-## Repository Structure
+- React, TypeScript, and Vite dashboard for live-camera and recorded-video workflows.
+- FastAPI REST and WebSocket backend.
+- PyTorch inference with CUDA when available and CPU fallback.
+- One `LanePredictor` and lane-keeping pipeline shared across standalone inference, REST, WebSocket, and video processing.
+- Existing official TuSimple evaluator (`Accuracy`, `FP`, `FN`) and separate supplementary mask evaluator (`Precision`, `Recall`, `F1`, pixel `FP`, pixel `FN`).
+- JSON and CSV session reports, with an annotated MP4 output.
 
 ```text
-├── frontend/          # React + TypeScript + Vite web application
-├── backend/           # FastAPI REST & WebSocket server
-├── ml/
-│   ├── datasets/      # TuSimple loader, preprocessing, train/val/test splits
-│   ├── training/      # Model training scripts and configs
-│   ├── inference/     # Shared PyTorch / ONNX inference module
-│   ├── evaluation/    # Official TuSimple evaluator + supplementary mask evaluator
-│   └── lane_keeping/  # Lateral offset, temporal smoothing, breach event grouping
-├── models/            # Model metadata & local weights (weights gitignored)
-├── reports/           # Weekly internship reports (week1.md – week4.md)
-├── tests/             # Automated unit and integration tests
-├── docs/              # Planning, setup, and dataset flow documentation
-├── ARCHITECTURE.md    # System, ML, and deployment architecture
-├── API_CONTRACT.md    # REST & WebSocket API specification
-└── TASK_TRACKER.md    # Four-week milestone and task tracker
+frontend/                 React + TypeScript dashboard
+backend/app/main.py       REST, WebSocket and video session API
+ml/models/                UFLDv2-style ResNet-18 model and checkpoint loader
+ml/datasets/              TuSimple annotations, preprocessing and split utilities
+ml/training/              Reproducible baseline training
+ml/inference/             Shared checkpoint-backed inference
+ml/evaluation/            Official TuSimple and supplementary mask evaluators
+ml/lane_keeping/          Offset, smoothing, state machine and breach grouping
+scripts/                  Training, inference, evaluation and API smoke commands
+tests/                    Backend and ML automated tests
+reports/                  Week 1–4 evidence and handoff reports
 ```
 
----
+See [ARCHITECTURE.md](ARCHITECTURE.md), [API_CONTRACT.md](API_CONTRACT.md), and [docs/ENVIRONMENT_SETUP.md](docs/ENVIRONMENT_SETUP.md) for detailed contracts and environment notes.
 
-## Four-Week Roadmap (Official PDF Milestones)
+## Environment and data
 
-1. **Week 1 — Environment + Data Pipeline:** Working Python/ML environment, TuSimple data pipeline, and separated evaluation modules (`Accuracy`, `FP`, `FN`, plus supplementary `F1`).
-2. **Week 2 — Baseline Lane Detection Model:** Train UFLDv2 (ResNet-18) baseline, save weights, run standalone inference, and document failure cases.
-3. **Week 3 — Lane Keeping Metric + Demo:** Define mathematical lane-keeping measure, group consecutive breach frames, and integrate live camera + video upload in the web app.
-4. **Week 4 — Evaluation + Handoff:** Final evaluation, `MODEL_CARD.md`, standalone inference package, demo video, and verified online deployment assessment.
+Use the repository `.venv` and `frontend` dependencies. The verified machine used Windows, Python 3.14.3, PyTorch 2.15.0+cu132, torchvision 0.29.2+cu132, and a CUDA-capable NVIDIA Quadro T2000. The application can select CPU if CUDA is unavailable; CPU speed is lower. Do not reinstall packages if the existing environment is healthy.
 
----
+The evaluation dataset is a public TuSimple training-set mirror extracted outside the repository at `C:\datasets\tusimple`. The deterministic seed-42 clip-grouped split uses 2,900 train, 362 validation, and 364 reserved train-source examples. The official TuSimple test split was not used. Dataset preparation and provenance are in [reports/week2/report.md](reports/week2/report.md) and [docs/TUSIMPLE_DATA_FLOW.md](docs/TUSIMPLE_DATA_FLOW.md).
 
-## Local Development Setup
+Set paths for the current PowerShell session (the backend reads environment variables; copying `.env.example` alone does not load it):
 
-See [docs/ENVIRONMENT_SETUP.md](docs/ENVIRONMENT_SETUP.md) for full prerequisite checks (including Python 3.11/3.12 vs. 3.14 wheel verification and NVIDIA Quadro T2000 CUDA setup).
+```powershell
+$env:TUSIMPLE_ROOT = 'C:\datasets\tusimple'
+$env:MODEL_WEIGHTS_PATH = 'C:\datasets\tusimple\runs\week2_refined\best.pt'
+$env:DEVICE = 'auto'
+$env:STORAGE_DIR = 'storage'
+```
 
-1. **Backend (Terminal 1):**
-   ```powershell
-   # Activate virtual environment and start FastAPI
-   uvicorn backend.app.main:app --reload --host 0.0.0.0 --port 8000
-   ```
-2. **Frontend (Terminal 2):**
-   ```powershell
-   cd frontend
-   npm install
-   npm run dev
-   ```
+The checkpoint is local and ignored by Git. It is not bundled in this repository. Keep dataset archives, extracted data, virtual environments, and model weights out of Git.
+
+## Reproduce training and evaluation
+
+From the repository root in PowerShell:
+
+```powershell
+.\.venv\Scripts\python.exe -m ml.training.train `
+  --root C:\datasets\tusimple\extracted\TUSimple\train_set `
+  --train-manifest C:\datasets\tusimple\manifests\train.jsonl `
+  --val-manifest C:\datasets\tusimple\manifests\val.jsonl `
+  --output-dir C:\datasets\tusimple\runs\week2_refined
+
+.\.venv\Scripts\python.exe scripts\evaluate_week2.py `
+  --root C:\datasets\tusimple\extracted\TUSimple\train_set `
+  --manifest C:\datasets\tusimple\manifests\val.jsonl `
+  --checkpoint C:\datasets\tusimple\runs\week2_refined\best.pt `
+  --output reports\week4\validation.json
+```
+
+The checked-in config is [configs/week2_tusimple.json](configs/week2_tusimple.json). The Week 2 run trained five epochs with seed 42, batch size 2, SGD, learning rate 0.003, and AMP disabled. Training is not needed to run inference when the existing checkpoint is available.
+
+## Standalone inference
+
+The same script accepts an image or recorded video and writes annotated output:
+
+```powershell
+.\.venv\Scripts\python.exe scripts\infer.py `
+  --checkpoint C:\datasets\tusimple\runs\week2_refined\best.pt `
+  --input path\to\road.jpg --output reports\week4\road_annotated.jpg
+
+.\.venv\Scripts\python.exe scripts\infer.py `
+  --checkpoint C:\datasets\tusimple\runs\week2_refined\best.pt `
+  --input path\to\drive.mp4 --output reports\week4\drive_annotated.mp4
+```
+
+## Start the application
+
+Terminal 1, repository root:
+
+```powershell
+$env:MODEL_WEIGHTS_PATH = 'C:\datasets\tusimple\runs\week2_refined\best.pt'
+$env:DEVICE = 'auto'
+$env:STORAGE_DIR = 'storage'
+.\.venv\Scripts\python.exe -m uvicorn backend.app.main:app --host 127.0.0.1 --port 8000 --workers 1 --ws websockets --ws-max-size 7340032
+```
+
+Terminal 2:
+
+```powershell
+cd frontend
+npm install
+npm run dev
+```
+
+The frontend defaults to `http://localhost:8000` for REST and WebSocket calls. Override with `VITE_API_URL` and `VITE_WS_URL` in the frontend environment when needed. Open the Vite URL printed in the terminal. For live camera, allow browser camera access and select a camera; a forward-facing road view is required for meaningful predictions. Alternatively, use Mode B to upload a recorded video and download its JSON/CSV report or annotated output.
+
+## API and testing
+
+The backend exposes `/api/health`, `/api/model/info`, `/api/infer/image`, `/api/videos/analyze`, `/api/sessions/{id}`, `/api/sessions/{id}/report`, `/api/sessions/{id}/report.csv`, `/api/sessions/{id}/video`, and `/ws/live`. Request/response details and limits are in [API_CONTRACT.md](API_CONTRACT.md).
+
+Run backend/ML tests:
+
+```powershell
+.\.venv\Scripts\python.exe -m pytest -q
+```
+
+Run frontend tests and production build:
+
+```powershell
+cd frontend
+npm test -- --reporter=dot
+npm run build
+```
+
+## Current evaluation and limitations
+
+Fresh validation on the 362-image seed-42 validation split measured official TuSimple Accuracy **0.7196**, FP **0.2132**, FN **0.2390**. The separate supplementary mask evaluator measured Precision **0.5451**, Recall **0.5477**, F1 **0.5464** (3 px tolerance). These scores are not interchangeable. Full settings, raw values, measured latency and integration evidence are in [reports/week4/report.md](reports/week4/report.md) and [reports/week4/validation.json](reports/week4/validation.json).
+
+The checkpoint is a five-epoch highway baseline with known curved-road, occlusion/shadow, and adjacent-lane assignment failures. Glare and strongly faded markings are not represented in the selected validation examples. Offset is an uncalibrated image-space ratio, not metres. A 20-frame annotated sample video is available at `reports/week3/week3_annotated.mp4`; it is genuine model output but too short to serve as a polished presentation video. No physical camera workflow or deployment to a hosted service has been verified.

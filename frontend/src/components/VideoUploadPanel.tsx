@@ -17,6 +17,7 @@ export function VideoUploadPanel() {
   const [isUploading, setIsUploading] = useState(false);
   const [sessionStatus, setSessionStatus] = useState<SessionStatusResponse | null>(null);
   const [report, setReport] = useState<SessionReportResponse | null>(null);
+  const [videoView, setVideoView] = useState<'analysed' | 'original'>('analysed');
 
   const clearPoller = () => {
     if (pollTimerRef.current !== null) {
@@ -71,6 +72,7 @@ export function VideoUploadPanel() {
           if (status.status === 'completed') {
             clearPoller();
             const fullReport = await fetchSessionReport(created.session_id);
+            setVideoView('analysed');
             setReport(fullReport);
           } else if (status.status === 'failed') {
             clearPoller();
@@ -171,16 +173,24 @@ export function VideoUploadPanel() {
           <div className="stats-grid-4">
             <div className="metric-card">
               <span className="metric-label">Lane Keeping</span>
-              <strong className="metric-value">{report.lane_keeping_pct.toFixed(1)}%</strong>
+              <strong className="metric-value">
+                {report.frames_valid_lanes > 0 && report.lane_keeping_pct != null
+                  ? `${report.lane_keeping_pct.toFixed(1)}%`
+                  : 'Unavailable'}
+              </strong>
             </div>
             <div className="metric-card">
               <span className="metric-label">Breach Events</span>
-              <strong className="metric-value">{report.breach_count}</strong>
+              <strong className="metric-value">
+                {report.frames_valid_lanes > 0 ? report.breach_count : 'Unavailable'}
+              </strong>
             </div>
             <div className="metric-card">
               <span className="metric-label">Time In / Outside</span>
               <strong className="metric-value">
-                {report.time_in_lane_sec.toFixed(1)}s / {report.time_outside_lane_sec.toFixed(1)}s
+                {report.frames_valid_lanes > 0
+                  ? `${report.time_in_lane_sec.toFixed(1)}s / ${report.time_outside_lane_sec.toFixed(1)}s`
+                  : 'Unavailable'}
               </strong>
             </div>
             <div className="metric-card">
@@ -191,13 +201,79 @@ export function VideoUploadPanel() {
             </div>
           </div>
 
+          {report.lane_visibility_counts && (
+            <div className="metric-card">
+              <span className="metric-label">Lane Visibility by Frame</span>
+              <p className="muted small">
+                {Object.entries(report.lane_visibility_counts)
+                  .filter(([, count]) => (count ?? 0) > 0)
+                  .map(([state, count]) => `${state.replaceAll('_', ' ')}: ${count}`)
+                  .join(' · ') || 'No visibility states recorded'}
+              </p>
+              <p className="muted small">
+                Road scene context: {report.road_scene_analysis_available ? 'available' : 'not configured'}
+                {report.road_scene_unavailable_reason ? ` (${report.road_scene_unavailable_reason})` : ''}
+              </p>
+            </div>
+          )}
+
           <div className="report-grid">
-            <div className="video-stage">
-              <video
-                controls
-                className="annotated-frame"
-                src={getSessionVideoUrl(report.annotated_video_url)}
-              />
+            <div className="analysed-video-card">
+              <div className="timeline-header">
+                <div>
+                  <h3>
+                    {videoView === 'analysed'
+                      ? 'Analysed Output — Lane Detection & Keeping Overlay'
+                      : 'Original Uploaded Video'}
+                  </h3>
+                  <p className="muted small">
+                    Green = In-Lane · Red = Lane Breach · Amber/Gray = Uncertain / Unavailable
+                  </p>
+                </div>
+                <div className="controls-row">
+                  {report.original_video_url && (
+                    <>
+                      <button
+                        type="button"
+                        className={`btn ${videoView === 'analysed' ? 'btn-primary' : 'btn-secondary'}`}
+                        onClick={() => setVideoView('analysed')}
+                      >
+                        Analysed Video
+                      </button>
+                      <button
+                        type="button"
+                        className={`btn ${videoView === 'original' ? 'btn-primary' : 'btn-secondary'}`}
+                        onClick={() => setVideoView('original')}
+                      >
+                        Original Video
+                      </button>
+                    </>
+                  )}
+                  <a
+                    className="btn btn-secondary"
+                    href={getSessionVideoUrl(report.annotated_video_url)}
+                    download={`${report.session_id}_annotated.mp4`}
+                  >
+                    Download Analysed Video
+                  </a>
+                </div>
+              </div>
+
+              <div className="video-stage">
+                <video
+                  key={`${report.session_id}-${videoView}`}
+                  controls
+                  playsInline
+                  preload="metadata"
+                  data-testid="analysed-video-player"
+                  className="annotated-frame"
+                  src={getSessionVideoUrl(
+                    videoView === 'original' && report.original_video_url
+                      ? report.original_video_url
+                      : report.annotated_video_url,
+                  )}
+                />
+              </div>
             </div>
 
             <div className="timeline-panel">
@@ -242,7 +318,11 @@ export function VideoUploadPanel() {
               )}
 
               {report.breach_events.length === 0 ? (
-                <p className="muted">No grouped lane breach events detected in this session.</p>
+                <p className="muted">
+                  {report.frames_valid_lanes > 0
+                    ? 'No grouped lane breach events detected in this session.'
+                    : 'Lane keeping was unavailable; no breach conclusion can be made.'}
+                </p>
               ) : (
                 <ul className="event-list">
                   {report.breach_events.map((ev) => (

@@ -23,6 +23,7 @@ from fastapi.responses import FileResponse, JSONResponse, StreamingResponse
 
 from ml.inference.predictor import LanePredictor
 from ml.lane_keeping.pipeline import LaneKeepingPipeline
+from ml.lane_keeping.visibility import LANE_VISIBILITY_STATES
 
 ALLOWED_EXTENSIONS = {".mp4", ".avi", ".mov", ".webm"}
 MAX_LIVE_FRAME_BYTES = 5 * 1024 * 1024
@@ -128,6 +129,16 @@ def create_app(*, predictor=None, settings=None):
         return {"lanes": result["lanes"], "geometry": result["geometry"],
                 "normalized_offset": result["normalized_offset"], "confidence": result["confidence"],
                 "status": result["status"], "breach_events": result["events"],
+                "lane_visibility_state": result["lane_visibility_state"],
+                "confident_lane_count": result["confident_lane_count"],
+                "analysis_available": result["analysis_available"],
+                "lane_confidence_left": result["lane_confidence_left"],
+                "lane_confidence_right": result["lane_confidence_right"],
+                "uncertainty_reasons": result["uncertainty_reasons"],
+                "road_environment_category": result["road_environment_category"],
+                "infrastructure_detections": result["infrastructure_detections"],
+                "road_scene_analysis_available": result["road_scene_analysis_available"],
+                "road_scene_unavailable_reason": result["road_scene_unavailable_reason"],
                 "latency_ms": result["latency_ms"], "annotated_b64":
                     base64.b64encode(encoded).decode("ascii") if encoded_ok else None}
 
@@ -206,6 +217,16 @@ def create_app(*, predictor=None, settings=None):
             raise HTTPException(409, "video is not ready")
         return FileResponse(item["output_path"], media_type="video/mp4", filename=f"{session_id}_annotated.mp4")
 
+    @app.get("/api/sessions/{session_id}/original")
+    async def session_original_video(session_id: str):
+        item = session_or_404(session_id)
+        input_path = item.get("input_path")
+        if not input_path or not Path(input_path).exists():
+            raise HTTPException(404, "original video not available")
+        ext = Path(input_path).suffix.lower()
+        media_map = {".mp4": "video/mp4", ".webm": "video/webm", ".mov": "video/quicktime", ".avi": "video/x-msvideo"}
+        return FileResponse(input_path, media_type=media_map.get(ext, "application/octet-stream"), filename=f"{session_id}_original{ext}")
+
     @app.websocket("/ws/live")
     async def live(websocket: WebSocket):
         if app.state.predictor is None:
@@ -260,6 +281,16 @@ def create_app(*, predictor=None, settings=None):
                 geo = result["geometry"] or {}
                 await websocket.send_json({"type": "result", "seq": packet.get("seq"),
                     "status": result["status"], "normalized_offset": result["normalized_offset"],
+                    "lane_visibility_state": result["lane_visibility_state"],
+                    "confident_lane_count": result["confident_lane_count"],
+                    "analysis_available": result["analysis_available"],
+                    "lane_confidence_left": result["lane_confidence_left"],
+                    "lane_confidence_right": result["lane_confidence_right"],
+                    "uncertainty_reasons": result["uncertainty_reasons"],
+                    "road_environment_category": result["road_environment_category"],
+                    "infrastructure_detections": result["infrastructure_detections"],
+                    "road_scene_analysis_available": result["road_scene_analysis_available"],
+                    "road_scene_unavailable_reason": result["road_scene_unavailable_reason"],
                     "confidence": result["confidence"], "left_lane": geo.get("left_lane"),
                     "right_lane": geo.get("right_lane"), "lane_center_x": geo.get("lane_center_x"),
                     "breach_active": result["breach_active"], "breach_count": result["breach_count"],
@@ -405,11 +436,48 @@ def _run_video_job(session_id, input_path, output_path, fps, total_frames, app):
     except Exception as exc:
         session.update(status="failed", error=str(exc))
     finally:
-        try:
-            input_path.unlink(missing_ok=True)
-        finally:
-            with app.state.jobs_lock:
-                app.state.upload_active = False
+        with app.state.jobs_lock:
+            app.state.upload_active = False
+
+
+def _transcode_browser_mp4(raw_path: Path, final_path: Path) -> None:
+    """Transcode OpenCV mp4v output to browser-playable H.264 MP4 when ffmpeg is available."""
+    try:
+        import subprocess
+        import imageio_ffmpeg
+        ffmpeg_exe = imageio_ffmpeg.get_ffmpeg_exe()
+    except Exception:
+        raw_path.replace(final_path)
+        return
+
+    cmd = [
+        ffmpeg_exe, "-y", "-i", str(raw_path),
+        "-an", "-c:v", "libx264", "-pix_fmt", "yuv420p",
+        "-preset", "veryfast", "-crf", "23", "-movflags", "+faststart",
+        str(final_path),
+    ]
+    proc = subprocess.run(cmd, stdout=subprocess.PIPE, stderr=subprocess.PIPE)
+    if proc.returncode != 0 or not final_path.exists() or final_path.stat().st_size == 0:
+        raw_path.replace(final_path)
+    else:
+        raw_path.unlink(missing_ok=True)
+
+
+def _validate_output_video(output_path: Path, expected_width: int, expected_height: int) -> None:
+    if not output_path.exists() or output_path.stat().st_size == 0:
+        raise ValueError("generated annotated video is missing or empty")
+    check_cap = cv2.VideoCapture(str(output_path))
+    try:
+        if not check_cap.isOpened():
+            raise ValueError("generated annotated video could not be opened for verification")
+        ok, frame = check_cap.read()
+        if not ok or frame is None:
+            raise ValueError("generated annotated video contains no decodable frames")
+        out_h, out_w = frame.shape[:2]
+        if out_w != expected_width or out_h != expected_height:
+            raise ValueError(f"annotated video dimensions {out_w}x{out_h} do not match input {expected_width}x{expected_height}")
+    finally:
+        check_cap.release()
 
 
 def _process_video(session_id, input_path, output_path, fps, total_frames, app):
@@ -422,11 +490,13 @@ def _process_video(session_id, input_path, output_path, fps, total_frames, app):
         cap.release()
         raise ValueError("video frame dimensions must be within 3840x2160")
     fps = fps if np.isfinite(fps) and fps > 0 else 30.0
-    writer = cv2.VideoWriter(str(output_path), cv2.VideoWriter_fourcc(*"mp4v"), fps, (width, height))
+    raw_output_path = output_path.with_name("annotated_raw.mp4")
+    writer = cv2.VideoWriter(str(raw_output_path), cv2.VideoWriter_fourcc(*"mp4v"), fps, (width, height))
     if not writer.isOpened():
         cap.release(); raise ValueError("annotated video writer could not be opened")
     pipe = LaneKeepingPipeline(app.state.predictor, **app.state.lane_config)
     count = valid = outside = 0
+    lane_visibility_counts = {state: 0 for state in LANE_VISIBILITY_STATES}
     model_ms = 0.0; started = time.perf_counter()
     try:
         while True:
@@ -437,22 +507,30 @@ def _process_video(session_id, input_path, output_path, fps, total_frames, app):
                 result = pipe.process(frame, count / fps)
             writer.write(result["annotated"]); count += 1
             model_ms += result["latency_ms"]
-            valid += int(result["normalized_offset"] is not None)
+            valid += int(result["analysis_available"])
             outside += int(result["status"].startswith("BREACH"))
+            lane_visibility_counts[result["lane_visibility_state"]] += 1
             session["frames_processed"] = count
             session["progress_pct"] = min(99.9, count / total_frames * 100) if total_frames else 0
         pipe.finish()
     finally:
         cap.release(); writer.release()
     if count == 0:
+        raw_output_path.unlink(missing_ok=True)
         raise ValueError("video contains no readable frames")
+    _transcode_browser_mp4(raw_output_path, output_path)
+    _validate_output_video(output_path, width, height)
     events = pipe.events.snapshot()
     report = {"session_id": session_id, "duration_sec": count / fps, "fps": fps,
         "total_frames": count, "frames_valid_lanes": valid,
+        "lane_visibility_counts": lane_visibility_counts,
+        "road_scene_analysis_available": False,
+        "road_scene_unavailable_reason": "no_road_scene_segmenter_configured",
         "lane_keeping_pct": round(100 * (valid - outside) / valid, 2) if valid else None,
         "time_in_lane_sec": max(0.0, (valid - outside) / fps), "time_outside_lane_sec": outside / fps,
         "breach_count": len(events), "breach_events": events,
         "annotated_video_url": f"/api/sessions/{session_id}/video",
+        "original_video_url": f"/api/sessions/{session_id}/original",
         "model_mean_latency_ms": model_ms / count,
         "end_to_end_fps": count / (time.perf_counter() - started),
         "offset_definition": "(image_center_x - lane_center_x) / (lane_width_px / 2); positive is right of lane center",
