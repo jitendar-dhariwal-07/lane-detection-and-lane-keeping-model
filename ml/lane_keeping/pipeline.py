@@ -36,6 +36,14 @@ class LaneKeepingPipeline:
         raw = geometry["normalized_offset"] if geometry else None
         offset = self.smoother.update(raw, timestamp_sec)
         state = self.state.update(offset)
+        if geometry:
+            lane_visibility, unavailable_reason = "LANES_VISIBLE", None
+        elif len(lanes) == 1:
+            lane_visibility, unavailable_reason = "ONE_LANE_VISIBLE", "reliable_lane_pair_not_found"
+        elif len(lanes) > 1:
+            lane_visibility, unavailable_reason = "PARTIAL_LANES", "detected_lanes_do_not_form_reliable_pair"
+        else:
+            lane_visibility, unavailable_reason = "LANE_MARKINGS_NOT_VISIBLE", "lane_detector_returned_no_lines"
         self.frames += 1
         if offset is not None:
             self.valid_frames += 1
@@ -120,7 +128,16 @@ class LaneKeepingPipeline:
             "infrastructure_detections": None,
             "road_scene_analysis_available": False,
             "road_scene_unavailable_reason": "no_road_scene_segmenter_configured",
+            "lane_confidences": [float(value) for value in confidences],
+            "left_lane_confidence": (float(confidences[geometry["left_lane_index"]]) if geometry else None),
+            "right_lane_confidence": (float(confidences[geometry["right_lane_index"]]) if geometry else None),
             "geometry": geometry, "raw_offset": raw, "normalized_offset": offset,
+            "lane_visibility": lane_visibility, "analysis_available": geometry is not None,
+            "unavailability_reason": unavailable_reason,
+            "observation_scope": "lane_detector_output",
+            "environment_category": "UNKNOWN",
+            "infrastructure": {"classification": "NOT_EVALUATED", "confidence": None,
+                               "warnings": [], "reason": "no infrastructure model is configured"},
             "status": state, "breach_active": state.startswith("BREACH"),
             "breach_count": len(self.events.events) + int(self.events.active is not None),
             "events": self.events.snapshot(), "latency_ms": float(latency), "annotated": annotated,

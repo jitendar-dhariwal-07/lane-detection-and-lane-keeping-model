@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useState } from 'react';
-import { fetchHealth } from './api/client';
-import type { HealthResponse } from './api/types';
+import { fetchHealth, fetchModelInfo } from './api/client';
+import type { HealthResponse, ModelInfoResponse } from './api/types';
 import { LiveCameraPanel } from './components/LiveCameraPanel';
 import { VideoUploadPanel } from './components/VideoUploadPanel';
 import { LaneGuardIntro } from './components/LaneGuardIntro';
@@ -10,6 +10,7 @@ type ActiveTab = 'live' | 'upload';
 export function App() {
   const [activeTab, setActiveTab] = useState<ActiveTab>('live');
   const [health, setHealth] = useState<HealthResponse | null>(null);
+  const [modelInfo, setModelInfo] = useState<ModelInfoResponse | null>(null);
   const [backendError, setBackendError] = useState<string | null>(null);
   const [introVisible, setIntroVisible] = useState(() => {
     try {
@@ -36,6 +37,9 @@ export function App() {
   useEffect(() => {
     let mounted = true;
     const load = async () => {
+      void fetchModelInfo().then((info) => {
+        if (mounted) setModelInfo(info);
+      }).catch(() => { /* Keep the dashboard usable if optional model metadata is unavailable. */ });
       try {
         const h = await fetchHealth();
         if (!mounted) return;
@@ -87,6 +91,32 @@ export function App() {
       {backendError && (
         <div className="alert alert-error" role="alert">
           Backend connection error: {backendError}
+        </div>
+      )}
+
+      {modelInfo && (
+        <div className="model-domain-note" role="note">
+          Model coverage: {modelInfo.training_domains.join(', ')}.
+          {modelInfo.adaptation_status === 'baseline_only' && ' Indian-road adaptation is not yet validated.'}
+          {modelInfo.evaluation_by_dataset && (
+            <div className="domain-evaluations" aria-label="Evaluation results by dataset">
+              {Object.entries(modelInfo.evaluation_by_dataset).map(([dataset, evaluation]) => (
+                <span key={dataset}><strong>{dataset}</strong>: {evaluation.status === 'evaluated' && evaluation.metrics
+                  ? Object.entries(evaluation.metrics).filter(([, value]) => value != null)
+                    .map(([metric, value]) => `${metric} ${typeof value === 'number' ? value.toFixed(3) : value}`).join(' · ')
+                  : 'not evaluated'}</span>
+              ))}
+            </div>
+          )}
+          {modelInfo.evaluation_by_condition && Object.keys(modelInfo.evaluation_by_condition).length > 0 && (
+            <div className="domain-evaluations" aria-label="Evaluation results by road condition">
+              {Object.entries(modelInfo.evaluation_by_condition).map(([condition, metrics]) => (
+                <span key={condition}><strong>{condition.replaceAll('_', ' ')}</strong>: {Object.entries(metrics)
+                  .filter(([, value]) => value != null && typeof value === 'number')
+                  .map(([metric, value]) => `${metric} ${value!.toFixed(3)}`).join(' · ')}</span>
+              ))}
+            </div>
+          )}
         </div>
       )}
 

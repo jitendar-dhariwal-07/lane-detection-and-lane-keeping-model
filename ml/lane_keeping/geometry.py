@@ -25,7 +25,7 @@ def estimate_lane(lanes, confidences, image_width, image_height, *, reference_y_
         conf = float(confidences[index]) if index < len(confidences) else 0.0
         x = _x_at_y(lane, y)
         if x is not None and math.isfinite(x) and conf >= min_confidence:
-            candidates.append((x, conf, lane))
+            candidates.append((x, conf, lane, index))
     candidates.sort(key=lambda item: item[0])
     center_x = image_width / 2
     pairs = []
@@ -46,6 +46,7 @@ def estimate_lane(lanes, confidences, image_width, image_height, *, reference_y_
     return {
         "left_lane": left[2], "right_lane": right[2],
         "left_confidence": float(left[1]), "right_confidence": float(right[1]),
+        "left_lane_index": left[3], "right_lane_index": right[3],
         "left_x": left[0], "right_x": right[0], "lane_center_x": mid,
         "lane_width_px": width, "reference_y": y,
         "normalized_offset": float(offset), "confidence": float(confidence),

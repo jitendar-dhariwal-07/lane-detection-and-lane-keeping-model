@@ -12,6 +12,7 @@
 2. **No Mock Data:** Every lane overlay, lateral offset, breach event, and FPS/latency reading is derived from actual model outputs and measured execution timings.
 3. **Strict Module Separation:** Frontend, backend API, ML training/evaluation, and lane-keeping logic are independently maintainable.
 4. **Local-First Execution:** Designed to run completely on a 16 GB RAM laptop with an NVIDIA Quadro T2000 (4 GB VRAM) without paid APIs.
+5. **Evidence-Gated Multi-Region Support:** Lane availability is explicit; scene/infrastructure classes are unknown until a separately validated model exists. Dataset-specific metrics and data terms remain separate.
 
 ---
 
@@ -77,3 +78,11 @@
 
 - **Local (Primary):** FastAPI (`uvicorn`) on port `8000` + React (`vite`) on port `5173`.
 - **Online (Week 4 Verification):** Hosting provider selection is deferred until Week 4 benchmarking of free-tier **RAM, CPU, persistent storage, WebSocket support, timeouts, and measured inference FPS**. If free cloud compute cannot sustain real-time live inference, the frontend and feasible endpoints will be deployed with a clearly documented live-inference limitation while preserving full local functionality.
+
+## 7. Multi-region adaptation boundaries
+
+- Current inference remains UFLDv2 trained on TuSimple. A valid offset requires a confidence-qualified left/right pair bracketing image center; otherwise the API returns null offset, `UNAVAILABLE`, and a reason, and the event tracker closes the active interval.
+- Detector non-output is tagged `LANE_MARKINGS_NOT_VISIBLE` with `observation_scope=lane_detector_output`; this is not a scene-level claim that painted markings are absent. Scene category remains `UNKNOWN`.
+- Infrastructure is not classified by the current model. API and UI return `NOT_EVALUATED`; dividers, curbs, vegetation, barriers and temporary separators are never fabricated from lane output.
+- Candidate architecture A keeps UFLDv2 and adds a separate road/infrastructure model. Candidate B is multi-task. Neither has been benchmarked here; keep the working checkpoint until quality, latency, RAM/VRAM, and model-size comparisons are measured on sequence-disjoint conditions.
+- Normalized CVAT polyline labels, source dimensions, verified condition tags and sequence IDs feed the same row-anchor trainer. TuSimple official scores are computed only on TuSimple validation rows. Indian lane scores remain not evaluated until verified labels and checkpoint results exist.

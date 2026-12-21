@@ -20,6 +20,10 @@ def test_load_annotation_and_validate(tmp_path):
     rows = load_annotations([path])
     assert rows[0].raw_file == "clips/a.jpg"
     assert rows[0].lanes == ((1, 2),)
+    sized = parse_annotation({"raw_file": "x.jpg", "lanes": [], "h_samples": [],
+                              "image_width": 64, "image_height": 48,
+                              "source_dataset": "reviewed-indian"})
+    assert (sized.image_width, sized.image_height, sized.source_dataset) == (64, 48, "reviewed-indian")
     with pytest.raises(ValueError, match="one x coordinate"):
         parse_annotation({"raw_file": "x", "lanes": [[1]], "h_samples": [2, 3]})
 
