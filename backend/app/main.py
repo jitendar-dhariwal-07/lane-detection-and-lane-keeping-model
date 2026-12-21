@@ -21,11 +21,19 @@ from fastapi import FastAPI, HTTPException, Request, WebSocket, WebSocketDisconn
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import FileResponse, JSONResponse, StreamingResponse
 
+from backend.app.video_utils import (
+    VideoMetadata,
+    apply_orientation,
+    open_video_capture,
+    probe_video_metadata,
+    transcode_to_compatible_mp4,
+    validate_output_video,
+)
 from ml.inference.predictor import LanePredictor
 from ml.lane_keeping.pipeline import LaneKeepingPipeline
 from ml.lane_keeping.visibility import LANE_VISIBILITY_STATES
 
-ALLOWED_EXTENSIONS = {".mp4", ".avi", ".mov", ".webm"}
+ALLOWED_EXTENSIONS = {".mp4", ".avi", ".mov", ".mkv", ".webm"}
 MAX_LIVE_FRAME_BYTES = 5 * 1024 * 1024
 
 
@@ -39,7 +47,12 @@ def _settings():
             "breach_release": float(os.getenv("BREACH_RELEASE", ".55")),
             "smoothing_tau": float(os.getenv("SMOOTHING_TAU", ".20")),
             "reference_y_ratio": float(os.getenv("REFERENCE_Y_RATIO", ".75")),
-            "min_confidence": float(os.getenv("LANE_MIN_CONFIDENCE", ".35"))}
+            "min_confidence": float(os.getenv("LANE_MIN_CONFIDENCE", ".35")),
+            "frame_sample_stride": max(1, int(os.getenv("FRAME_SAMPLE_STRIDE", "1"))),
+            "processing_timeout_sec": max(10, int(os.getenv("PROCESSING_TIMEOUT_SEC", "600"))),
+            "ffmpeg_preset": os.getenv("FFMPEG_PRESET", "veryfast"),
+            "max_video_width": int(os.getenv("MAX_VIDEO_WIDTH", "3840")),
+            "max_video_height": int(os.getenv("MAX_VIDEO_HEIGHT", "2160"))}
 
 
 def create_app(*, predictor=None, settings=None):
@@ -67,6 +80,13 @@ def create_app(*, predictor=None, settings=None):
     app.state.checkpoint_path = Path(cfg["checkpoint"])
     app.state.storage_dir = Path(cfg["storage_dir"])
     app.state.max_upload_mb = int(cfg["max_upload_mb"])
+    app.state.video_config = {
+        "frame_sample_stride": int(cfg["frame_sample_stride"]),
+        "processing_timeout_sec": int(cfg["processing_timeout_sec"]),
+        "ffmpeg_preset": str(cfg["ffmpeg_preset"]),
+        "max_video_width": int(cfg["max_video_width"]),
+        "max_video_height": int(cfg["max_video_height"]),
+    }
     app.state.lane_config = {key: cfg[key] for key in ("drift_threshold", "breach_threshold",
         "breach_release", "smoothing_tau", "reference_y_ratio", "min_confidence")}
     app.state.executor = ThreadPoolExecutor(max_workers=1, thread_name_prefix="lane-video")
@@ -203,21 +223,49 @@ def create_app(*, predictor=None, settings=None):
             input_path, filename = await _receive_file_part(request, folder, max_bytes)
             ext = Path(filename).suffix.lower()
             if ext not in ALLOWED_EXTENSIONS:
-                raise HTTPException(400, "allowed extensions: .mp4, .avi, .mov, .webm")
+                raise HTTPException(400, "allowed extensions: .mp4, .avi, .mov, .mkv, .webm")
             if input_path.suffix.lower() != ext:
                 renamed = folder / ("input" + ext)
                 input_path.replace(renamed)
                 input_path = renamed
-            cap = cv2.VideoCapture(str(input_path))
-            total_frames = int(cap.get(cv2.CAP_PROP_FRAME_COUNT))
-            fps = cap.get(cv2.CAP_PROP_FPS) or 30.0
-            cap.release()
+            decode_path = input_path
+            try:
+                meta = probe_video_metadata(
+                    decode_path,
+                    max_width=app.state.video_config["max_video_width"],
+                    max_height=app.state.video_config["max_video_height"],
+                )
+            except ValueError:
+                fallback_path = folder / "input_decoded.mp4"
+                if transcode_to_compatible_mp4(input_path, fallback_path, preset=app.state.video_config["ffmpeg_preset"]):
+                    decode_path = fallback_path
+                    try:
+                        meta = probe_video_metadata(
+                            decode_path,
+                            max_width=app.state.video_config["max_video_width"],
+                            max_height=app.state.video_config["max_video_height"],
+                        )
+                    except ValueError as exc:
+                        raise HTTPException(400, str(exc)) from exc
+                else:
+                    raise HTTPException(400, "unsupported, corrupted, or undecodable video file")
             output_path = folder / "annotated.mp4"
-            app.state.sessions[session_id] = {"session_id": session_id, "status": "queued",
-                "progress_pct": 0.0, "frames_processed": 0, "total_frames": total_frames or None,
-                "error": None, "input_path": input_path, "output_path": None, "report_path": None}
-            app.state.executor.submit(_run_video_job, session_id, input_path, output_path,
-                                      fps, total_frames, app)
+            app.state.sessions[session_id] = {
+                "session_id": session_id,
+                "status": "queued",
+                "stage": "queued",
+                "progress_pct": 0.0,
+                "frames_processed": 0,
+                "total_frames": meta.frame_count,
+                "error": None,
+                "input_path": input_path,
+                "decode_path": decode_path,
+                "output_path": None,
+                "report_path": None,
+            }
+            app.state.executor.submit(
+                _run_video_job, session_id, decode_path, output_path, meta, app
+            )
             return {"session_id": session_id, "status": "queued", "filename": Path(filename).name}
         except Exception:
             if folder:
@@ -230,7 +278,7 @@ def create_app(*, predictor=None, settings=None):
     @app.get("/api/sessions/{session_id}")
     async def session_status(session_id: str):
         item = session_or_404(session_id)
-        return {key: item[key] for key in ("session_id", "status", "progress_pct", "frames_processed", "total_frames", "error")}
+        return {key: item.get(key) for key in ("session_id", "status", "stage", "progress_pct", "frames_processed", "total_frames", "error")}
 
     @app.get("/api/sessions/{session_id}/report")
     async def session_report(session_id: str):
@@ -267,7 +315,7 @@ def create_app(*, predictor=None, settings=None):
         if not input_path or not Path(input_path).exists():
             raise HTTPException(404, "original video not available")
         ext = Path(input_path).suffix.lower()
-        media_map = {".mp4": "video/mp4", ".webm": "video/webm", ".mov": "video/quicktime", ".avi": "video/x-msvideo"}
+        media_map = {".mp4": "video/mp4", ".webm": "video/webm", ".mov": "video/quicktime", ".avi": "video/x-msvideo", ".mkv": "video/x-matroska"}
         return FileResponse(input_path, media_type=media_map.get(ext, "application/octet-stream"), filename=f"{session_id}_original{ext}")
 
     @app.websocket("/ws/live")
@@ -481,85 +529,64 @@ async def _receive_file_part(request, destination, max_file_bytes):
         raw_path.unlink(missing_ok=True)
 
 
-def _run_video_job(session_id, input_path, output_path, fps, total_frames, app):
+def _run_video_job(session_id, decode_path, output_path, meta: VideoMetadata, app):
     session = app.state.sessions[session_id]
-    session["status"] = "processing"
+    session.update(status="processing", stage="processing")
     try:
-        _process_video(session_id, input_path, output_path, fps, total_frames, app)
+        _process_video(session_id, decode_path, output_path, meta, app)
     except Exception as exc:
-        session.update(status="failed", error=str(exc))
+        session.update(status="failed", stage="failed", error=str(exc))
     finally:
+        if decode_path != session.get("input_path"):
+            decode_path.unlink(missing_ok=True)
         with app.state.jobs_lock:
             app.state.upload_active = False
 
 
-def _transcode_browser_mp4(raw_path: Path, final_path: Path) -> None:
-    """Transcode OpenCV mp4v output to browser-playable H.264 MP4 when ffmpeg is available."""
-    try:
-        import subprocess
-        import imageio_ffmpeg
-        ffmpeg_exe = imageio_ffmpeg.get_ffmpeg_exe()
-    except Exception:
-        raw_path.replace(final_path)
-        return
-
-    cmd = [
-        ffmpeg_exe, "-y", "-i", str(raw_path),
-        "-an", "-c:v", "libx264", "-pix_fmt", "yuv420p",
-        "-preset", "veryfast", "-crf", "23", "-movflags", "+faststart",
-        str(final_path),
-    ]
-    proc = subprocess.run(cmd, stdout=subprocess.PIPE, stderr=subprocess.PIPE)
-    if proc.returncode != 0 or not final_path.exists() or final_path.stat().st_size == 0:
-        raw_path.replace(final_path)
-    else:
-        raw_path.unlink(missing_ok=True)
-
-
-def _validate_output_video(output_path: Path, expected_width: int, expected_height: int) -> None:
-    if not output_path.exists() or output_path.stat().st_size == 0:
-        raise ValueError("generated annotated video is missing or empty")
-    check_cap = cv2.VideoCapture(str(output_path))
-    try:
-        if not check_cap.isOpened():
-            raise ValueError("generated annotated video could not be opened for verification")
-        ok, frame = check_cap.read()
-        if not ok or frame is None:
-            raise ValueError("generated annotated video contains no decodable frames")
-        out_h, out_w = frame.shape[:2]
-        if out_w != expected_width or out_h != expected_height:
-            raise ValueError(f"annotated video dimensions {out_w}x{out_h} do not match input {expected_width}x{expected_height}")
-    finally:
-        check_cap.release()
-
-
-def _process_video(session_id, input_path, output_path, fps, total_frames, app):
+def _process_video(session_id, decode_path, output_path, meta: VideoMetadata, app):
     session = app.state.sessions[session_id]
-    cap = cv2.VideoCapture(str(input_path))
+    cap, _ = open_video_capture(decode_path)
     if not cap.isOpened():
         raise ValueError("video decoder could not open input")
-    width = int(cap.get(cv2.CAP_PROP_FRAME_WIDTH)); height = int(cap.get(cv2.CAP_PROP_FRAME_HEIGHT))
-    if width <= 0 or height <= 0 or width > 3840 or height > 2160 or width * height > 8_300_000:
-        cap.release()
-        raise ValueError("video frame dimensions must be within 3840x2160")
-    fps = fps if np.isfinite(fps) and fps > 0 else 30.0
+
+    width, height, fps = meta.width, meta.height, meta.fps
+    stride = app.state.video_config["frame_sample_stride"]
+    timeout_sec = app.state.video_config["processing_timeout_sec"]
+    preset = app.state.video_config["ffmpeg_preset"]
+    out_fps = fps / stride if stride > 1 else fps
+
     raw_output_path = output_path.with_name("annotated_raw.mp4")
-    writer = cv2.VideoWriter(str(raw_output_path), cv2.VideoWriter_fourcc(*"mp4v"), fps, (width, height))
+    writer = cv2.VideoWriter(str(raw_output_path), cv2.VideoWriter_fourcc(*"mp4v"), out_fps, (width, height))
     if not writer.isOpened():
-        cap.release(); raise ValueError("annotated video writer could not be opened")
+        cap.release()
+        raise ValueError("annotated video writer could not be opened")
+
     pipe = LaneKeepingPipeline(app.state.predictor, **app.state.lane_config)
-    count = valid = outside = 0
+    read_idx = count = valid = outside = 0
     lane_visibility_counts = {state: 0 for state in LANE_VISIBILITY_STATES}
     unavailable_reasons = {}
     model_ms = 0.0; started = time.perf_counter()
     try:
         while True:
+            if (time.perf_counter() - started) > timeout_sec:
+                raise TimeoutError(f"video processing exceeded {timeout_sec}s timeout")
             ok, frame = cap.read()
-            if not ok:
+            if not ok or frame is None:
                 break
+            if meta.needs_manual_rotation and meta.orientation_deg:
+                frame = apply_orientation(frame, meta.orientation_deg)
+            if frame.shape[1] != width or frame.shape[0] != height:
+                frame = cv2.resize(frame, (width, height), interpolation=cv2.INTER_AREA)
+
+            should_process = (read_idx % stride == 0)
+            read_idx += 1
+            if not should_process:
+                continue
+
             with app.state.inference_lock:
-                result = pipe.process(frame, count / fps)
-            writer.write(result["annotated"]); count += 1
+                result = pipe.process(frame, (read_idx - 1) / fps)
+            writer.write(result["annotated"])
+            count += 1
             model_ms += result["latency_ms"]
             reason = result["unavailability_reason"]
             if reason:
@@ -568,16 +595,35 @@ def _process_video(session_id, input_path, output_path, fps, total_frames, app):
             outside += int(result["status"].startswith("BREACH"))
             lane_visibility_counts[result["lane_visibility_state"]] += 1
             session["frames_processed"] = count
-            session["progress_pct"] = min(99.9, count / total_frames * 100) if total_frames else 0
+            if meta.frame_count:
+                expected = max(1, meta.frame_count // stride)
+                session["progress_pct"] = min(92.0, count / expected * 92.0)
+            else:
+                session["progress_pct"] = min(90.0, float(count))
         pipe.finish()
     finally:
-        cap.release(); writer.release()
+        cap.release()
+        writer.release()
+
     if count == 0:
         raw_output_path.unlink(missing_ok=True)
         raise ValueError("video contains no readable frames")
-    _transcode_browser_mp4(raw_output_path, output_path)
-    _validate_output_video(output_path, width, height)
+
+    session["stage"] = "encoding"
+    session["progress_pct"] = 95.0
+    encode_started = time.perf_counter()
+    if not transcode_to_compatible_mp4(raw_output_path, output_path, preset=preset):
+        raw_output_path.replace(output_path)
+    else:
+        raw_output_path.unlink(missing_ok=True)
+    encode_sec = time.perf_counter() - encode_started
+
+    session["stage"] = "validating"
+    session["progress_pct"] = 98.0
+    validate_output_video(output_path, width, height)
+
     events = pipe.events.snapshot()
+    total_sec = time.perf_counter() - started
     metadata = getattr(app.state.predictor, "metadata", {}) or {}
     model_config = metadata.get("config", {})
     validation = (metadata.get("metrics", {}) or {}).get("val", {})
@@ -586,8 +632,13 @@ def _process_video(session_id, input_path, output_path, fps, total_frames, app):
     legacy_mask = validation.get("supplementary_mask")
     if not mask_validation and legacy_mask:
         mask_validation = {"TuSimple": legacy_mask}
-    report = {"session_id": session_id, "duration_sec": count / fps, "fps": fps,
-        "total_frames": count, "frames_valid_lanes": valid,
+    report = {
+        "session_id": session_id,
+        "duration_sec": (read_idx / fps) if read_idx else (count / out_fps),
+        "fps": out_fps,
+        "total_frames": count,
+        "frames_valid_lanes": valid,
+        "lane_visibility_counts": lane_visibility_counts,
         "road_scene_analysis_available": False,
         "road_scene_unavailable_reason": "no_road_scene_segmenter_configured",
         "analysis_available": valid > 0,
@@ -600,26 +651,40 @@ def _process_video(session_id, input_path, output_path, fps, total_frames, app):
                           "available_frames": valid, "total_frames": count}
                          if valid else None),
         "lane_keeping_pct": round(100 * (valid - outside) / valid, 2) if valid else None,
-        "time_in_lane_sec": max(0.0, (valid - outside) / fps) if valid else None,
-        "time_outside_lane_sec": outside / fps if valid else None,
+        "time_in_lane_sec": max(0.0, (valid - outside) / out_fps) if valid else None,
+        "time_outside_lane_sec": outside / out_fps if valid else None,
         "observation_scope": "lane_detector_output",
         "breach_count": len(events), "breach_events": events,
         "annotated_video_url": f"/api/sessions/{session_id}/video",
         "original_video_url": f"/api/sessions/{session_id}/original",
+        "video_metadata": {
+            "width": width,
+            "height": height,
+            "fps": fps,
+            "orientation_deg": meta.orientation_deg,
+            "codec": meta.codec,
+            "frame_sample_stride": stride,
+        },
         "model_mean_latency_ms": model_ms / count,
-        "end_to_end_fps": count / (time.perf_counter() - started),
+        "end_to_end_fps": count / total_sec if total_sec > 0 else None,
+        "encoding_time_sec": round(encode_sec, 3),
+        "total_processing_sec": round(total_sec, 3),
         "offset_definition": "(image_center_x - lane_center_x) / (lane_width_px / 2); positive is right of lane center",
-        "thresholds": {"drift": app.state.lane_config["drift_threshold"],
+        "thresholds": {
+            "drift": app.state.lane_config["drift_threshold"],
             "breach": app.state.lane_config["breach_threshold"],
             "release": app.state.lane_config["breach_release"],
             "reference_y_ratio": app.state.lane_config["reference_y_ratio"],
             "min_confidence": app.state.lane_config["min_confidence"],
             "smoothing_tau": app.state.lane_config["smoothing_tau"],
-            "meaning": "engineering demo thresholds; not safety limits"},
+            "meaning": "engineering demo thresholds; not safety limits",
+        },
         "checkpoint": str(app.state.checkpoint_path),
-        "model_config": {key: app.state.predictor.config[key] for key in
-            ("input_width", "input_height", "num_grid", "num_lanes")
-            if key in getattr(app.state.predictor, "config", {})},
+        "model_config": {
+            key: app.state.predictor.config[key]
+            for key in ("input_width", "input_height", "num_grid", "num_lanes")
+            if key in getattr(app.state.predictor, "config", {})
+        },
         "evaluation_split": "checkpoint validation data; dataset-separated metrics",
         "official_validation": ({"accuracy": official_validation.get("accuracy"),
                                  "fp": official_validation.get("false_positives"),
@@ -630,8 +695,14 @@ def _process_video(session_id, input_path, output_path, fps, total_frames, app):
     folder = app.state.storage_dir / session_id
     report_path = folder / "report.json"
     report_path.write_text(json.dumps(report, indent=2), encoding="utf-8")
-    session.update(status="completed", progress_pct=100.0, total_frames=count,
-                   report_path=report_path, output_path=output_path)
+    session.update(
+        status="completed",
+        stage="completed",
+        progress_pct=100.0,
+        total_frames=count,
+        report_path=report_path,
+        output_path=output_path,
+    )
 
 
 app = create_app()

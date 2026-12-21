@@ -2,6 +2,16 @@
 
 All notable changes to this project will be documented in this file.
 
+## [Unreleased] — Backend video processing & reliability optimisation
+### Added
+- Added `backend/app/video_utils.py` for resolution-independent metadata probing, orientation handling, FFmpeg container/codec fallback, and H.264 output validation.
+- Added `.mkv` container support alongside `.mp4`, `.avi`, `.mov`, and `.webm`, plus configurable `FRAME_SAMPLE_STRIDE`, `PROCESSING_TIMEOUT_SEC`, `FFMPEG_PRESET`, `MAX_VIDEO_WIDTH`, and `MAX_VIDEO_HEIGHT`.
+- Added `tests/test_video_resolutions_and_formats.py` (16 tests covering 4:3, 16:9 HD/FHD/2K/4K, 9:16 portrait, 1:1 square, 21:9 ultrawide, 5 container formats, corrupted input cleanup, and green/red/uncertain overlays).
+- Added `docs/BACKEND_VIDEO_PIPELINE.md` with architecture notes and real Quadro T2000 CUDA benchmark results.
+### Changed
+- Optimized `ml/inference/predictor.py` with pre-allocated normalization/bin tensors on device, `INTER_AREA` downscaling, horizontal letterboxing for portrait/square frames, OOM cache cleanup, and exact inverse coordinate mapping.
+- Scaled `ml/lane_keeping/pipeline.py` overlay thickness, dot radius, and banner typography proportionally to input video dimensions.
+
 ## [Unreleased] — LaneGuard frontend redesign
 ### Added
 - Applied the Midnight Asphalt + Arctic Teal design tokens, refined dashboard navigation/panels, and mobile layouts.
