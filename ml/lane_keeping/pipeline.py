@@ -46,6 +46,12 @@ class LaneKeepingPipeline:
         annotated = image.copy()
         is_breach = state.startswith("BREACH")
         is_available = bool(visibility["analysis_available"] and geometry is not None and state != "UNAVAILABLE")
+        min_dim = min(h, w)
+        line_thickness = max(2, int(round(min_dim / 180)))
+        secondary_thickness = max(1, line_thickness // 2)
+        dot_radius = max(4, int(round(min_dim / 100)))
+        font_scale = max(0.45, min(1.3, min_dim / 900.0))
+        font_thickness = max(1, int(round(font_scale * 2.2)))
 
         if is_available:
             # Green for reliable in-lane (MAINTAINING / DRIFTING_*), Red for BREACH_*
@@ -67,22 +73,29 @@ class LaneKeepingPipeline:
                     continue
                 pts = np.asarray([p for p in lane if p[0] >= 0], np.int32)
                 if len(pts) > 1:
-                    cv2.polylines(annotated, [pts], False, (180, 160, 70), 2, cv2.LINE_AA)
+                    cv2.polylines(annotated, [pts], False, (180, 160, 70), secondary_thickness, cv2.LINE_AA)
 
             if len(left_pts) > 1:
-                cv2.polylines(annotated, [left_pts], False, lane_color, 4, cv2.LINE_AA)
+                cv2.polylines(annotated, [left_pts], False, lane_color, line_thickness, cv2.LINE_AA)
             if len(right_pts) > 1:
-                cv2.polylines(annotated, [right_pts], False, lane_color, 4, cv2.LINE_AA)
+                cv2.polylines(annotated, [right_pts], False, lane_color, line_thickness, cv2.LINE_AA)
 
             y = int(geometry["reference_y"])
-            cv2.circle(annotated, (int(round(geometry["lane_center_x"])), y), 7, (255, 255, 0), -1)
-            cv2.line(annotated, (w // 2, max(0, y - 12)), (w // 2, min(h - 1, y + 12)), (255, 255, 255), 2, cv2.LINE_AA)
+            cv2.circle(annotated, (int(round(geometry["lane_center_x"])), y), dot_radius, (255, 255, 0), -1)
+            cv2.line(
+                annotated,
+                (w // 2, max(0, y - dot_radius * 2)),
+                (w // 2, min(h - 1, y + dot_radius * 2)),
+                (255, 255, 255),
+                max(1, line_thickness // 2),
+                cv2.LINE_AA,
+            )
         else:
             # Uncertain / unavailable: muted amber-slate polylines, never falsely red
             for lane in lanes:
                 pts = np.asarray([p for p in lane if p[0] >= 0], np.int32)
                 if len(pts) > 1:
-                    cv2.polylines(annotated, [pts], False, (120, 170, 210), 2, cv2.LINE_AA)
+                    cv2.polylines(annotated, [pts], False, (120, 170, 210), secondary_thickness, cv2.LINE_AA)
 
         label = (
             f"{state}  offset={offset:+.2f}"
@@ -91,8 +104,10 @@ class LaneKeepingPipeline:
         )
         banner_bg = (25, 25, 110) if is_breach else ((25, 80, 35) if is_available else (55, 65, 80))
         banner_fg = (255, 255, 255) if (is_breach or is_available) else (130, 200, 240)
-        cv2.rectangle(annotated, (10, 10), (min(w - 10, 620), 44), banner_bg, -1)
-        cv2.putText(annotated, label, (18, 34), cv2.FONT_HERSHEY_SIMPLEX, 0.68, banner_fg, 2, cv2.LINE_AA)
+        (tw, th), _ = cv2.getTextSize(label, cv2.FONT_HERSHEY_SIMPLEX, font_scale, font_thickness)
+        pad = max(8, int(round(min_dim / 60)))
+        cv2.rectangle(annotated, (pad, pad), (min(w - pad, pad * 3 + tw), min(h - pad, pad * 3 + th)), banner_bg, -1)
+        cv2.putText(annotated, label, (pad * 2, pad * 2 + th), cv2.FONT_HERSHEY_SIMPLEX, font_scale, banner_fg, font_thickness, cv2.LINE_AA)
         return {
             "lanes": lanes, "confidence": geometry["confidence"] if geometry else None,
             "lane_visibility_state": visibility["state"],
