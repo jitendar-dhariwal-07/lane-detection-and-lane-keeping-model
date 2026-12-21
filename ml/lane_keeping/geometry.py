@@ -45,6 +45,7 @@ def estimate_lane(lanes, confidences, image_width, image_height, *, reference_y_
     offset = (center_x - mid) / (width / 2)
     return {
         "left_lane": left[2], "right_lane": right[2],
+        "left_confidence": float(left[1]), "right_confidence": float(right[1]),
         "left_lane_index": left[3], "right_lane_index": right[3],
         "left_x": left[0], "right_x": right[0], "lane_center_x": mid,
         "lane_width_px": width, "reference_y": y,

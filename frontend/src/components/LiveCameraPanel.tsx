@@ -327,6 +327,35 @@ export function LiveCameraPanel() {
             )}
           </div>
 
+          <div className="metric-card">
+            <span className="metric-label">Lane Visibility</span>
+            <strong className="metric-value">
+              {formatLaneVisibility(latestResult?.lane_visibility_state ?? (status === 'UNAVAILABLE' ? 'UNAVAILABLE' : 'LANES_VISIBLE'))}
+            </strong>
+            <p className="muted small">
+              {latestResult?.uncertainty_reasons?.join(', ') || (latestResult?.analysis_available === false ? 'Lane keeping unavailable' : 'Based on detector output')}
+            </p>
+          </div>
+
+          <div className="metric-card">
+            <span className="metric-label">Boundary Confidence</span>
+            <strong className="metric-value">
+              {latestResult?.lane_confidence_left != null && latestResult.lane_confidence_right != null
+                ? `L ${Math.round(latestResult.lane_confidence_left * 100)}% · R ${Math.round(latestResult.lane_confidence_right * 100)}%`
+                : 'Unavailable'}
+            </strong>
+          </div>
+
+          <div className="metric-card">
+            <span className="metric-label">Road Scene Context</span>
+            <strong className="metric-value">
+              {latestResult?.road_scene_analysis_available
+                ? latestResult.road_environment_category ?? 'Unknown'
+                : 'Not configured'}
+            </strong>
+            <p className="muted small">Infrastructure and vegetation classification requires a separately trained scene model.</p>
+          </div>
+
           <OffsetGauge
             normalizedOffset={latestResult?.normalized_offset ?? null}
             status={status}
@@ -382,4 +411,8 @@ export function LiveCameraPanel() {
       </div>
     </section>
   );
+}
+
+function formatLaneVisibility(state: string): string {
+  return state.replaceAll('_', ' ').toLowerCase().replace(/\b\w/g, (letter) => letter.toUpperCase());
 }

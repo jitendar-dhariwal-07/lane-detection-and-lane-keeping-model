@@ -6,9 +6,15 @@ export type LaneStatus =
   | 'BREACH_RIGHT'
   | 'UNAVAILABLE';
 
-export type LaneVisibility = 'LANES_VISIBLE' | 'PARTIAL_LANES' | 'ONE_LANE_VISIBLE'
-  | 'LANE_MARKINGS_NOT_VISIBLE' | 'INFRASTRUCTURE_AMBIGUITY'
-  | 'TEMPORARY_LANE_LAYOUT' | 'UNAVAILABLE';
+export type LaneVisibilityState =
+  | 'LANES_VISIBLE'
+  | 'PARTIAL_LANES'
+  | 'ONE_LANE_VISIBLE'
+  | 'LANE_MARKINGS_NOT_VISIBLE'
+  | 'INFRASTRUCTURE_AMBIGUITY'
+  | 'TEMPORARY_LANE_LAYOUT'
+  | 'UNAVAILABLE';
+export type LaneVisibility = LaneVisibilityState;
 
 export interface InfrastructureAnalysis {
   classification: string;
@@ -74,10 +80,13 @@ export interface SessionReportResponse {
   breach_count: number;
   breach_events: BreachEvent[];
   annotated_video_url: string;
+  original_video_url?: string | null;
+  lane_visibility_counts?: Partial<Record<LaneVisibilityState, number>>;
+  road_scene_analysis_available?: boolean;
+  road_scene_unavailable_reason?: string | null;
   analysis_available?: boolean;
   environment_category?: string;
   infrastructure?: InfrastructureAnalysis;
-  lane_visibility_counts?: Record<string, number>;
   unavailability_reason_counts?: Record<string, number>;
   infrastructure_evaluation?: string;
   lane_keeping?: { percentage: number; available_frames: number; total_frames: number } | null;
@@ -118,6 +127,15 @@ export interface LiveResultMessage {
   right_lane_confidence?: number | null;
   lane_keeping?: { status: LaneStatus; normalized_offset: number | null } | null;
   events?: BreachEvent[];
+  lane_visibility_state?: LaneVisibilityState;
+  confident_lane_count?: number;
+  lane_confidence_left?: number | null;
+  lane_confidence_right?: number | null;
+  uncertainty_reasons?: string[];
+  road_environment_category?: string | null;
+  infrastructure_detections?: unknown[] | null;
+  road_scene_analysis_available?: boolean;
+  road_scene_unavailable_reason?: string | null;
 }
 
 export interface LiveErrorMessage {

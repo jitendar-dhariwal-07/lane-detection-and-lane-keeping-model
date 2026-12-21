@@ -2,6 +2,22 @@
 
 All notable changes to this project will be documented in this file.
 
+## [Unreleased] — LaneGuard frontend redesign
+### Added
+- Applied the Midnight Asphalt + Arctic Teal design tokens, refined dashboard navigation/panels, and mobile layouts.
+- Added a session-aware intro sequence with logo inspection, illustrated car, zipper reveal, Skip/Replay controls, keyboard support, and reduced-motion behavior.
+- Added frontend tests for intro playback controls and reduced-motion handling.
+### Changed
+- Aligned the frontend WebSocket error type with the backend's existing `error` response field; no API format changed.
+
+## [Unreleased] — Week 4 final evaluation
+### Added
+- Added a fresh full-split validation result, Week 4 handoff report, and model card with provenance, measured metrics, and limitations.
+- Added a genuine standalone inference output for a curved-road validation failure example.
+### Changed
+- Expanded the README with verified setup, training/evaluation, inference, API, testing, and app startup commands.
+- Updated ML environment notes to reflect the verified local CUDA environment.
+
 ## [0.2.0] - 2026-12-14
 ### Added
 - Built React + TypeScript + Vite frontend (`frontend/src/`) integrated with the Week 3 FastAPI backend (`API_CONTRACT.md` v0.2.0).

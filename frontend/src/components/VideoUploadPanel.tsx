@@ -17,6 +17,7 @@ export function VideoUploadPanel() {
   const [isUploading, setIsUploading] = useState(false);
   const [sessionStatus, setSessionStatus] = useState<SessionStatusResponse | null>(null);
   const [report, setReport] = useState<SessionReportResponse | null>(null);
+  const [videoView, setVideoView] = useState<'analysed' | 'original'>('analysed');
 
   const clearPoller = () => {
     if (pollTimerRef.current !== null) {
@@ -71,6 +72,7 @@ export function VideoUploadPanel() {
           if (status.status === 'completed') {
             clearPoller();
             const fullReport = await fetchSessionReport(created.session_id);
+            setVideoView('analysed');
             setReport(fullReport);
           } else if (status.status === 'failed') {
             clearPoller();
@@ -171,16 +173,22 @@ export function VideoUploadPanel() {
           <div className="stats-grid-4">
             <div className="metric-card">
               <span className="metric-label">Lane Keeping</span>
-              <strong className="metric-value">{report.lane_keeping_pct == null ? 'Unavailable' : `${report.lane_keeping_pct.toFixed(1)}%`}</strong>
+              <strong className="metric-value">
+                {report.frames_valid_lanes > 0 && report.lane_keeping_pct != null
+                  ? `${report.lane_keeping_pct.toFixed(1)}%`
+                  : 'Unavailable'}
+              </strong>
             </div>
             <div className="metric-card">
               <span className="metric-label">Breach Events</span>
-              <strong className="metric-value">{report.breach_count}</strong>
+              <strong className="metric-value">
+                {report.frames_valid_lanes > 0 ? report.breach_count : 'Unavailable'}
+              </strong>
             </div>
             <div className="metric-card">
               <span className="metric-label">Time In / Outside</span>
               <strong className="metric-value">
-                {report.time_in_lane_sec == null || report.time_outside_lane_sec == null
+                {report.frames_valid_lanes === 0 || report.time_in_lane_sec == null || report.time_outside_lane_sec == null
                   ? 'Unavailable' : `${report.time_in_lane_sec.toFixed(1)}s / ${report.time_outside_lane_sec.toFixed(1)}s`}
               </strong>
             </div>
@@ -194,8 +202,17 @@ export function VideoUploadPanel() {
 
           {report.lane_visibility_counts && (
             <div className="metric-card">
-              <span className="metric-label">Lane Evidence Across Video</span>
-              <p className="muted small">{Object.entries(report.lane_visibility_counts).map(([key, value]) => `${key.replaceAll('_', ' ')}: ${value}`).join(' · ')}</p>
+              <span className="metric-label">Lane Visibility by Frame</span>
+              <p className="muted small">
+                {Object.entries(report.lane_visibility_counts)
+                  .filter(([, count]) => (count ?? 0) > 0)
+                  .map(([state, count]) => `${state.replaceAll('_', ' ')}: ${count}`)
+                  .join(' · ') || 'No visibility states recorded'}
+              </p>
+              <p className="muted small">
+                Road scene context: {report.road_scene_analysis_available ? 'available' : 'not configured'}
+                {report.road_scene_unavailable_reason ? ` (${report.road_scene_unavailable_reason})` : ''}
+              </p>
               <p className="muted small">Unavailable analysis frames: {report.total_frames - report.frames_valid_lanes}. Infrastructure: not evaluated by this model.</p>
               <p className="muted small">Lane visibility counts describe detector output, not verified road-scene labels.</p>
               {report.unavailability_reason_counts && Object.keys(report.unavailability_reason_counts).length > 0 && (
@@ -217,12 +234,62 @@ export function VideoUploadPanel() {
           )}
 
           <div className="report-grid">
-            <div className="video-stage">
-              <video
-                controls
-                className="annotated-frame"
-                src={getSessionVideoUrl(report.annotated_video_url)}
-              />
+            <div className="analysed-video-card">
+              <div className="timeline-header">
+                <div>
+                  <h3>
+                    {videoView === 'analysed'
+                      ? 'Analysed Output — Lane Detection & Keeping Overlay'
+                      : 'Original Uploaded Video'}
+                  </h3>
+                  <p className="muted small">
+                    Green = In-Lane · Red = Lane Breach · Amber/Gray = Uncertain / Unavailable
+                  </p>
+                </div>
+                <div className="controls-row">
+                  {report.original_video_url && (
+                    <>
+                      <button
+                        type="button"
+                        className={`btn ${videoView === 'analysed' ? 'btn-primary' : 'btn-secondary'}`}
+                        onClick={() => setVideoView('analysed')}
+                      >
+                        Analysed Video
+                      </button>
+                      <button
+                        type="button"
+                        className={`btn ${videoView === 'original' ? 'btn-primary' : 'btn-secondary'}`}
+                        onClick={() => setVideoView('original')}
+                      >
+                        Original Video
+                      </button>
+                    </>
+                  )}
+                  <a
+                    className="btn btn-secondary"
+                    href={getSessionVideoUrl(report.annotated_video_url)}
+                    download={`${report.session_id}_annotated.mp4`}
+                  >
+                    Download Analysed Video
+                  </a>
+                </div>
+              </div>
+
+              <div className="video-stage">
+                <video
+                  key={`${report.session_id}-${videoView}`}
+                  controls
+                  playsInline
+                  preload="metadata"
+                  data-testid="analysed-video-player"
+                  className="annotated-frame"
+                  src={getSessionVideoUrl(
+                    videoView === 'original' && report.original_video_url
+                      ? report.original_video_url
+                      : report.annotated_video_url,
+                  )}
+                />
+              </div>
             </div>
 
             <div className="timeline-panel">

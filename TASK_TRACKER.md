@@ -5,6 +5,7 @@
 - `main` — Protected baseline / reviewed merges only
 - `feat/week1-planning` — Antigravity (Architecture, Docs, Coordination, Frontend Planning)
 - `feat/week1-ml-pipeline` — OpenAI Codex (Python Env, TuSimple Pipeline, Evaluators, Backend/ML)
+- `feat/week4-final-evaluation` — Codex (evaluation, final documentation and handoff)
 
 ---
 
@@ -15,7 +16,7 @@
 | **Week 1** | Environment + Data Pipeline (`Accuracy`, `F1`, `FP`, `FN`) | `In Progress` |
 | **Week 2** | Baseline Lane Detection Model (UFLDv2 ResNet-18 + failure analysis) | `Pending` |
 | **Week 3** | Lane Keeping Metric + Demo (Live Camera + Video Upload Web App) | `In Review` |
-| **Week 4** | Evaluation + Handoff (`MODEL_CARD.md`, weights, demo video, deployment check) | `Pending` |
+| **Week 4** | Evaluation + Handoff (`MODEL_CARD.md`, weights, demo video, deployment check) | `In Review` |
 
 ## Current continuation — Indian-road adaptation
 

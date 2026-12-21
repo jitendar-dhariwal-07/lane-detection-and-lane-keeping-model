@@ -111,6 +111,7 @@ describe('App UI (mocked API & camera)', () => {
                 },
               ],
               annotated_video_url: '/api/sessions/sess_ui_test/video',
+              original_video_url: '/api/sessions/sess_ui_test/original',
             }),
             { status: 200 },
           );
@@ -177,6 +178,24 @@ describe('App UI (mocked API & camera)', () => {
     });
     expect(screen.getByText(/85\.0%/)).toBeInTheDocument();
     expect(screen.getByText(/Event #1 — LEFT/)).toBeInTheDocument();
+    expect(screen.getByTestId('analysed-video-player')).toHaveAttribute(
+      'src',
+      expect.stringContaining('/api/sessions/sess_ui_test/video'),
+    );
+    expect(screen.getByRole('link', { name: /Download Analysed Video/i })).toHaveAttribute(
+      'href',
+      expect.stringContaining('/api/sessions/sess_ui_test/video'),
+    );
+    await user.click(screen.getByRole('button', { name: /Original Video/i }));
+    expect(screen.getByTestId('analysed-video-player')).toHaveAttribute(
+      'src',
+      expect.stringContaining('/api/sessions/sess_ui_test/original'),
+    );
+    await user.click(screen.getByRole('button', { name: /Analysed Video/i }));
+    expect(screen.getByTestId('analysed-video-player')).toHaveAttribute(
+      'src',
+      expect.stringContaining('/api/sessions/sess_ui_test/video'),
+    );
     expect(screen.getByRole('link', { name: /Download CSV/i })).toHaveAttribute(
       'href',
       expect.stringContaining('/api/sessions/sess_ui_test/report.csv'),
