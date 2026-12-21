@@ -18,6 +18,13 @@
 | **Week 3** | Lane Keeping Metric + Demo (Live Camera + Video Upload Web App) | `In Review` |
 | **Week 4** | Evaluation + Handoff (`MODEL_CARD.md`, weights, demo video, deployment check) | `In Review` |
 
+## Current continuation — Indian-road adaptation
+
+- Latest completed implementation stage: Week 4 branch's dashboard redesign, merged to `main` (`6ebc0f7`). The Week 4 handoff artifacts and deployment assessment remain incomplete.
+- Current work branch: `feat/multi-region-road-adaptation`, based on the pushed `feat/indian-road-adaptation` foundation. Adds sequence-tagged CVAT conversion, source-size-aware training targets, condition/context evaluation helpers, explicit availability states and backend/frontend reporting.
+- `MODEL_CARD.md`, `docs/DATASET_ADAPTATION.md`, and `docs/INDIAN_ROAD_ADAPTATION.md` describe provenance, license checks, and limitations. No Indian data or Indian-trained weights are present; infrastructure recognition and Indian performance remain unvalidated.
+- Remaining: independently review licenses and converter output, run the row-anchor trainer with source datasets, hold out sequence-level test sets, compare both architecture options (including RAM/latency/model size), then publish verified per-dataset and per-condition results.
+
 ---
 
 ## Week 1 Task Breakdown

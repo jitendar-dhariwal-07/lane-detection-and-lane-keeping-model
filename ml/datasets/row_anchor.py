@@ -17,9 +17,8 @@ COL_ANCHORS = tuple(np.linspace(0, 1279, 41).round().astype(int))
 
 def annotation_to_targets(example, *, width=800, height=288, num_grid=100, num_lanes=4):
     """Produce (row-anchor, lane) x-bin targets; bin `num_grid` means absent."""
-    # TuSimple source images are 1280x720. Scale h_samples and x to 800x288.
     target = np.full((len(ROW_ANCHORS), num_lanes), num_grid, dtype=np.int64)
-    scale_x, scale_y = width / 1280.0, height / 720.0
+    scale_x, scale_y = width / example.image_width, height / example.image_height
     ys = np.asarray(example.h_samples, dtype=np.float32) * scale_y
     for lane_i, lane in enumerate(example.lanes[:num_lanes]):
         valid = np.asarray(lane) >= 0
@@ -43,6 +42,7 @@ def annotation_to_targets(example, *, width=800, height=288, num_grid=100, num_l
 def annotation_to_col_targets(example, *, height=288, num_grid=100, num_lanes=4):
     """Convert TuSimple lane samples into UFLDv2 horizontal-anchor y bins."""
     target=np.full((len(COL_ANCHORS),num_lanes),num_grid,dtype=np.int64)
+    col_anchors=np.linspace(0,example.image_width-1,len(COL_ANCHORS)).round().astype(int)
     for lane_i,lane in enumerate(example.lanes[:num_lanes]):
         pairs=sorted((x,y) for x,y in zip(lane,example.h_samples) if x>=0)
         if len(pairs)<2: continue
@@ -50,7 +50,7 @@ def annotation_to_col_targets(example, *, height=288, num_grid=100, num_lanes=4)
         ys=np.asarray([p[1] for p in pairs],np.float32)
         unique,indices=np.unique(xs,return_index=True); ys=ys[indices]
         if len(unique)<2: continue
-        vals=np.interp(COL_ANCHORS,unique,ys,left=np.nan,right=np.nan)*height/720.0
+        vals=np.interp(col_anchors,unique,ys,left=np.nan,right=np.nan)*height/example.image_height
         for col_i,y in enumerate(vals):
             if np.isfinite(y) and 0<=y<height:
                 target[col_i,lane_i]=min(num_grid-1,int(y/height*num_grid))
@@ -75,6 +75,9 @@ class TuSimpleRowDataset(Dataset):
         image = cv2.imread(str(resolve_image(self.root, ex)))
         if image is None:
             raise FileNotFoundError(resolve_image(self.root, ex))
+        if image.shape[1] != ex.image_width or image.shape[0] != ex.image_height:
+            raise ValueError(f"annotation dimensions {ex.image_width}x{ex.image_height} do not match image "
+                             f"dimensions {image.shape[1]}x{image.shape[0]}: {ex.raw_file}")
         image = cv2.cvtColor(cv2.resize(image, (self.width, self.height)), cv2.COLOR_BGR2RGB)
         target = annotation_to_targets(ex, width=self.width, height=self.height, num_grid=self.num_grid)
         col_target = annotation_to_col_targets(ex,height=self.height,num_grid=self.num_grid)
