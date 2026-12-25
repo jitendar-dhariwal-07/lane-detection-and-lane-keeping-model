@@ -52,7 +52,7 @@ describe('App UI (mocked API & camera)', () => {
             { status: 200 },
           );
         }
-        if (url.endsWith('/api/videos/analyze')) {
+        if (new URL(url).pathname === '/api/videos/analyze') {
           return new Response(
             JSON.stringify({
               session_id: 'sess_ui_test',

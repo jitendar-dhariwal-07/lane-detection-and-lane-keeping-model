@@ -1,4 +1,5 @@
 import type {
+  VehicleReference,
   HealthResponse,
   ModelInfoResponse,
   SessionReportResponse,
@@ -67,11 +68,12 @@ export function validateVideoFile(file: File): string | null {
 }
 
 export async function uploadVideoForAnalysis(
-  file: File,
+  file: File, vehicle?: VehicleReference,
 ): Promise<VideoAnalyzeResponse> {
   const formData = new FormData();
   formData.append('file', file);
-  const res = await fetch(`${API_BASE_URL}/api/videos/analyze`, {
+  const query = vehicle ? `?${new URLSearchParams(Object.entries(vehicle).map(([key, value]) => [key, String(value)]))}` : '';
+  const res = await fetch(`${API_BASE_URL}/api/videos/analyze${query}`, {
     method: 'POST',
     body: formData,
   });

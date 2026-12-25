@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useState } from 'react';
 import { fetchHealth, fetchModelInfo } from './api/client';
-import type { HealthResponse, ModelInfoResponse } from './api/types';
+import type { HealthResponse, ModelInfoResponse, VehicleReference } from './api/types';
 import { LiveCameraPanel } from './components/LiveCameraPanel';
 import { VideoUploadPanel } from './components/VideoUploadPanel';
 import { LaneGuardIntro } from './components/LaneGuardIntro';
@@ -8,6 +8,11 @@ import { LaneGuardIntro } from './components/LaneGuardIntro';
 type ActiveTab = 'live' | 'upload';
 
 export function App() {
+  const [vehicle, setVehicle] = useState<VehicleReference>(loadVehicleReference);
+  const [liveRunning, setLiveRunning] = useState(false);
+  useEffect(() => {
+    try { localStorage.setItem('laneguard-vehicle', JSON.stringify(vehicle)); } catch { /* storage unavailable */ }
+  }, [vehicle]);
   const [activeTab, setActiveTab] = useState<ActiveTab>('live');
   const [health, setHealth] = useState<HealthResponse | null>(null);
   const [modelInfo, setModelInfo] = useState<ModelInfoResponse | null>(null);
@@ -100,6 +105,17 @@ export function App() {
         </div>
       )}
 
+      <fieldset className="vehicle-reference" disabled={liveRunning}>
+        <legend>Vehicle reference</legend>
+        <label>Drive side <select value={vehicle.drive_side} onChange={e => setVehicle({ ...vehicle, drive_side: e.target.value as VehicleReference['drive_side'] })}>
+          <option value="LHD">Left-hand drive</option><option value="RHD">Right-hand drive</option>
+        </select></label>
+        <label>Image reference X <input type="number" min="0.01" max="0.99" step="0.01" value={vehicle.reference_x_ratio}
+          onChange={e => { const x = Number(e.target.value); if (x > 0 && x < 1) setVehicle({ ...vehicle, reference_x_ratio: x }); }} /></label>
+        <label>Image reference Y <input type="number" min="0.01" max="0.99" step="0.01" value={vehicle.reference_y_ratio}
+          onChange={e => { const y = Number(e.target.value); if (y > 0 && y < 1) setVehicle({ ...vehicle, reference_y_ratio: y }); }} /></label>
+        <small>Image ratios are approximate until calibrated. Drive side does not reverse lane boundaries.</small>
+      </fieldset>
       <nav className="tab-nav" aria-label="Application modes" role="tablist">
         <button type="button" role="tab" id="tab-live" aria-label="Mode A: Live Camera" aria-controls="panel-live" aria-selected={activeTab === 'live'} className={`tab-btn ${activeTab === 'live' ? 'is-active' : ''}`} onClick={() => setActiveTab('live')}>
           <NavIcon name="camera" /><span><small>MODE A</small>Live camera</span>
@@ -110,13 +126,23 @@ export function App() {
       </nav>
 
       <main className="main-content" id={`panel-${activeTab}`} role="tabpanel" aria-labelledby={`tab-${activeTab}`} tabIndex={0}>
-        {activeTab === 'live' && <LiveCameraPanel />}
-        {activeTab === 'upload' && <VideoUploadPanel />}
+        {activeTab === 'live' && <LiveCameraPanel vehicle={vehicle} onRunningChange={setLiveRunning} />}
+        {activeTab === 'upload' && <VideoUploadPanel vehicle={vehicle} />}
       </main>
       </div>
       {introVisible && <LaneGuardIntro onSkip={finishIntro} />}
     </>
   );
+}
+
+function loadVehicleReference(): VehicleReference {
+  const fallback: VehicleReference = { drive_side: 'LHD', reference_x_ratio: .5, reference_y_ratio: .75 };
+  try {
+    const value = JSON.parse(localStorage.getItem('laneguard-vehicle') || 'null');
+    if (value && ['RHD', 'LHD'].includes(value.drive_side) && value.reference_x_ratio > 0 && value.reference_x_ratio < 1
+      && value.reference_y_ratio > 0 && value.reference_y_ratio < 1) return value;
+  } catch { /* storage unavailable or invalid */ }
+  return fallback;
 }
 
 function NavIcon({ name }: { name: 'camera' | 'upload' }) {

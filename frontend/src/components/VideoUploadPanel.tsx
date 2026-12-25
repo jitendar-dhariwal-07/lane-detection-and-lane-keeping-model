@@ -7,9 +7,9 @@ import {
   uploadVideoForAnalysis,
   validateVideoFile,
 } from '../api/client';
-import type { SessionReportResponse, SessionStatusResponse } from '../api/types';
+import type { SessionReportResponse, SessionStatusResponse, VehicleReference } from '../api/types';
 
-export function VideoUploadPanel() {
+export function VideoUploadPanel({ vehicle }: { vehicle: VehicleReference }) {
   const pollTimerRef = useRef<number | null>(null);
 
   const [selectedFile, setSelectedFile] = useState<File | null>(null);
@@ -55,7 +55,7 @@ export function VideoUploadPanel() {
     setIsUploading(true);
 
     try {
-      const created = await uploadVideoForAnalysis(selectedFile);
+      const created = await uploadVideoForAnalysis(selectedFile, vehicle);
       setSessionStatus({
         session_id: created.session_id,
         status: created.status,

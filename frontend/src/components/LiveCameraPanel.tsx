@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { DEFAULT_LIVE_FPS, getLiveWsUrl } from '../api/client';
-import type { LiveFrameRequest, LiveResultMessage, LiveServerMessage } from '../api/types';
+import type { LiveFrameRequest, LiveResultMessage, LiveServerMessage, VehicleReference } from '../api/types';
 import { LaneStatusBadge } from './LaneStatusBadge';
 import { OffsetGauge } from './OffsetGauge';
 
@@ -11,7 +11,7 @@ interface CameraDevice {
 
 type ConnectionState = 'idle' | 'connecting' | 'connected' | 'reconnecting' | 'error';
 
-export function LiveCameraPanel() {
+export function LiveCameraPanel({ vehicle, onRunningChange }: { vehicle: VehicleReference; onRunningChange?: (running: boolean) => void }) {
   const videoRef = useRef<HTMLVideoElement | null>(null);
   const captureCanvasRef = useRef<HTMLCanvasElement | null>(null);
   const streamRef = useRef<MediaStream | null>(null);
@@ -25,6 +25,10 @@ export function LiveCameraPanel() {
   const [selectedDeviceId, setSelectedDeviceId] = useState<string>('');
   const [targetFps, setTargetFps] = useState<number>(DEFAULT_LIVE_FPS);
   const [isRunning, setIsRunning] = useState(false);
+  useEffect(() => {
+    onRunningChange?.(isRunning);
+    return () => onRunningChange?.(false);
+  }, [isRunning, onRunningChange]);
   const [connState, setConnState] = useState<ConnectionState>('idle');
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
   const [latestResult, setLatestResult] = useState<LiveResultMessage | null>(null);
@@ -92,8 +96,9 @@ export function LiveCameraPanel() {
       return;
     }
 
-    const width = 640;
-    const height = 360;
+    const scale = Math.min(1, 640 / Math.max(video.videoWidth || 640, video.videoHeight || 360));
+    const width = Math.max(1, Math.round((video.videoWidth || 640) * scale));
+    const height = Math.max(1, Math.round((video.videoHeight || 360) * scale));
     let canvas = captureCanvasRef.current;
     if (!canvas) {
       canvas = document.createElement('canvas');
@@ -112,6 +117,7 @@ export function LiveCameraPanel() {
     seqRef.current += 1;
     const activeCam = cameras.find((c) => c.deviceId === selectedDeviceId);
     const packet: LiveFrameRequest = {
+      ...vehicle,
       type: 'frame',
       seq: seqRef.current,
       timestamp_ms: Date.now(),
@@ -123,7 +129,7 @@ export function LiveCameraPanel() {
 
     inFlightRef.current = true;
     ws.send(JSON.stringify(packet));
-  }, [cameras, selectedDeviceId]);
+  }, [cameras, selectedDeviceId, vehicle]);
 
   const connectWebSocket = useCallback(() => {
     setConnState('connecting');

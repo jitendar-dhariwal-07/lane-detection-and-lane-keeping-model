@@ -6,18 +6,20 @@ from ml.lane_keeping.geometry import estimate_lane
 from ml.lane_keeping.state import LaneState
 from ml.lane_keeping.temporal import OffsetSmoother
 from ml.lane_keeping.visibility import assess_lane_visibility
+from ml.lane_keeping.vehicle import VehicleProfile
 
 
 class LaneKeepingPipeline:
     def __init__(self, predictor, *, drift_threshold=.20, breach_threshold=.65,
                  breach_release=.55, smoothing_tau=.20, reference_y_ratio=.75,
-                 min_confidence=.35):
+                 min_confidence=.35, vehicle_profile=None):
         self.predictor = predictor
         self.smoother = OffsetSmoother(smoothing_tau)
         self.state = LaneState(drift_threshold, breach_threshold, breach_release)
         self.events = BreachEvents()
         self.reference_y_ratio = reference_y_ratio
         self.min_confidence = min_confidence
+        self.vehicle_profile = vehicle_profile or VehicleProfile(reference_y_ratio=reference_y_ratio)
         self.frames = 0
         self.valid_frames = 0
         self.outside_frames = 0
@@ -29,7 +31,8 @@ class LaneKeepingPipeline:
         lanes, confidences, latency = self.predictor.predict_with_confidence(image)
         h, w = image.shape[:2]
         geometry = estimate_lane(lanes, confidences, w, h,
-                                 reference_y_ratio=self.reference_y_ratio,
+                                 reference_y_ratio=self.vehicle_profile.reference_y_ratio,
+                                 reference_x_ratio=self.vehicle_profile.reference_x_ratio,
                                  min_confidence=self.min_confidence)
         visibility = assess_lane_visibility(lanes, confidences, geometry,
                                             min_confidence=self.min_confidence)
@@ -84,8 +87,8 @@ class LaneKeepingPipeline:
             cv2.circle(annotated, (int(round(geometry["lane_center_x"])), y), dot_radius, (255, 255, 0), -1)
             cv2.line(
                 annotated,
-                (w // 2, max(0, y - dot_radius * 2)),
-                (w // 2, min(h - 1, y + dot_radius * 2)),
+                (int(geometry["vehicle_reference_x"]), max(0, y - dot_radius * 2)),
+                (int(geometry["vehicle_reference_x"]), min(h - 1, y + dot_radius * 2)),
                 (255, 255, 255),
                 max(1, line_thickness // 2),
                 cv2.LINE_AA,
@@ -110,6 +113,8 @@ class LaneKeepingPipeline:
         cv2.putText(annotated, label, (pad * 2, pad * 2 + th), cv2.FONT_HERSHEY_SIMPLEX, font_scale, banner_fg, font_thickness, cv2.LINE_AA)
         return {
             "lanes": lanes, "confidence": geometry["confidence"] if geometry else None,
+            "vehicle_drive_side": self.vehicle_profile.drive_side,
+            "reference_method": self.vehicle_profile.reference_method,
             "lane_visibility_state": visibility["state"],
             "confident_lane_count": visibility["confident_lane_count"],
             "analysis_available": visibility["analysis_available"],

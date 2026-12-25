@@ -19,3 +19,12 @@ The shipped checkpoint is trained and evaluated on TuSimple highway imagery. It 
 - Generalize the TuSimple-specific target generation/trainer to accept source image dimensions and mixed datasets.
 - Run real India validation and test evaluations; no Indian dataset or checkpoint is currently present in this repository.
 - Add `MODEL_CARD.md`; update frontend/backend domain disclosures when new datasets, weights, and validated metrics become available.
+
+## Source investigation
+
+- TuSimple provides lane polylines in JSONL using `raw_file`, `lanes` and `h_samples`. The existing local baseline uses its validation split. Source and terms should be checked with the dataset distributor before redistribution.
+- [IDD](https://idd.insaan.iiit.ac.in/dataset/details/) provides road-scene segmentation and associated scene labels. Its published legacy split lists 6,993 training, 981 validation and 2,029 test images. The [download page](https://idd.insaan.iiit.ac.in/dataset/download/) requires access through the provider. Its semantic labels do not establish lane-boundary ground truth.
+- The paper [A Hybrid Lane Detection Model for Wild Road Conditions](https://www.researchgate.net/publication/364234996_A_Hybrid_Lane_Detection_Model_for_Wild_Road_Conditions) describes lane annotations derived from IDD. A licensed downloadable annotation release was not verified.
+- [SIDDI](https://iiits.ac.in/research/research-groups/edge-intelligence-and-distributed-systems-eids-lab/) lists a dataset link. Its download terms and annotation release were not verified, so it has not been used for training.
+
+No Indian source files or converted labels are bundled. Verify access, license, image dimensions and lane annotation conventions against each actual release before conversion.

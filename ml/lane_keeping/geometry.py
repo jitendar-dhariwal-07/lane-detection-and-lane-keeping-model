@@ -15,7 +15,8 @@ def _x_at_y(points, y):
 
 
 def estimate_lane(lanes, confidences, image_width, image_height, *, reference_y_ratio=.75,
-                  min_confidence=.35, min_width_ratio=.15, max_width_ratio=.95):
+                  min_confidence=.35, min_width_ratio=.15, max_width_ratio=.95,
+                  reference_x_ratio=.5):
     """Choose a plausible adjacent pair bracketing image center; otherwise unavailable."""
     if image_width <= 0 or image_height <= 0 or len(lanes) < 2:
         return None
@@ -27,7 +28,9 @@ def estimate_lane(lanes, confidences, image_width, image_height, *, reference_y_
         if x is not None and math.isfinite(x) and conf >= min_confidence:
             candidates.append((x, conf, lane))
     candidates.sort(key=lambda item: item[0])
-    center_x = image_width / 2
+    if not 0 < reference_x_ratio < 1:
+        raise ValueError("reference_x_ratio must be between 0 and 1")
+    center_x = image_width * reference_x_ratio
     pairs = []
     for i, left in enumerate(candidates):
         for right in candidates[i + 1:]:
@@ -48,5 +51,6 @@ def estimate_lane(lanes, confidences, image_width, image_height, *, reference_y_
         "left_confidence": float(left[1]), "right_confidence": float(right[1]),
         "left_x": left[0], "right_x": right[0], "lane_center_x": mid,
         "lane_width_px": width, "reference_y": y,
+        "vehicle_reference_x": center_x,
         "normalized_offset": float(offset), "confidence": float(confidence),
     }

@@ -6,6 +6,12 @@ export type LaneStatus =
   | 'BREACH_RIGHT'
   | 'UNAVAILABLE';
 
+export interface VehicleReference {
+  drive_side: 'RHD' | 'LHD';
+  reference_x_ratio: number;
+  reference_y_ratio: number;
+}
+
 export type LaneVisibilityState =
   | 'LANES_VISIBLE'
   | 'PARTIAL_LANES'
@@ -73,6 +79,9 @@ export interface SessionReportResponse {
 }
 
 export interface LiveFrameRequest {
+  drive_side?: VehicleReference['drive_side'];
+  reference_x_ratio?: number;
+  reference_y_ratio?: number;
   type: 'frame';
   seq: number;
   timestamp_ms: number;
