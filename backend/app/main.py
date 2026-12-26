@@ -4,6 +4,7 @@ from __future__ import annotations
 import asyncio
 import base64
 import csv
+import copy
 import io
 import json
 import mmap
@@ -13,7 +14,10 @@ import time
 import uuid
 from concurrent.futures import ThreadPoolExecutor
 from contextlib import asynccontextmanager
-from datetime import datetime, timezone
+from datetime import date, datetime, timedelta, timezone
+from zoneinfo import ZoneInfo
+from backend.app.activity import ActivityStore
+from ml.lane_keeping.weekly_pdf import write_weekly_pdf
 from pathlib import Path
 from typing import Literal
 
@@ -67,6 +71,7 @@ def create_app(*, predictor=None, settings=None):
     @asynccontextmanager
     async def lifespan(app):
         cfg["storage_dir"].mkdir(parents=True, exist_ok=True)
+        app.state.activity.import_existing()
         if predictor is None:
             checkpoint = Path(cfg["checkpoint"])
             if not checkpoint.is_file():
@@ -83,6 +88,8 @@ def create_app(*, predictor=None, settings=None):
     app.state.predictor = predictor
     app.state.checkpoint_path = Path(cfg["checkpoint"])
     app.state.storage_dir = Path(cfg["storage_dir"])
+    app.state.activity = ActivityStore(app.state.storage_dir)
+    app.state.minimum_day_seconds = float(os.getenv("MINIMUM_DAY_SECONDS", "60"))
     app.state.max_upload_mb = int(cfg["max_upload_mb"])
     app.state.video_config = {
         "frame_sample_stride": int(cfg["frame_sample_stride"]),
@@ -108,6 +115,29 @@ def create_app(*, predictor=None, settings=None):
         if session is None:
             raise HTTPException(404, "session not found")
         return session
+
+    def weekly_data(week_start, zone):
+        try:
+            tz = ZoneInfo(zone)
+            today = datetime.now(tz).date()
+            start = date.fromisoformat(week_start) if week_start else today - timedelta(days=today.weekday())
+            return app.state.activity.weekly(start, zone, app.state.minimum_day_seconds)
+        except (ValueError, KeyError) as exc:
+            raise HTTPException(422, "Use a Monday date and a valid IANA timezone") from exc
+
+    @app.get("/api/analytics/weekly")
+    async def weekly_analytics(week_start: str | None = None, timezone: str = "Asia/Kolkata"):
+        return weekly_data(week_start, timezone)
+
+    @app.get("/api/analytics/weekly.pdf")
+    async def weekly_pdf(week_start: str | None = None, timezone: str = "Asia/Kolkata"):
+        report = weekly_data(week_start, timezone)
+        if report["active_days"] == 0:
+            raise HTTPException(409, "No completed activity days in this week")
+        output = io.BytesIO()
+        write_weekly_pdf(report, output)
+        return StreamingResponse(iter([output.getvalue()]), media_type="application/pdf",
+            headers={"Content-Disposition": 'attachment; filename="laneguard-weekly.pdf"'})
 
     @app.get("/api/health")
     async def health():
@@ -298,6 +328,11 @@ def create_app(*, predictor=None, settings=None):
         await websocket.accept()
         pipeline = None
         clock = []
+        activity = SessionAnalytics()
+        activity_start = datetime.now(timezone.utc).isoformat()
+        activity_id = "live_" + uuid.uuid4().hex
+        previous = None
+        last_saved = time.monotonic()
         try:
             while True:
                 packet = await websocket.receive_json()
@@ -341,6 +376,19 @@ def create_app(*, predictor=None, settings=None):
                 started = time.perf_counter()
                 result = await asyncio.to_thread(_process_locked, app.state.inference_lock,
                                                  pipeline, image, timestamp)
+                now = time.monotonic()
+                if previous is not None:
+                    prior_time, prior_result = previous
+                    interval = now - prior_time
+                    if 0 < interval <= 1.0:
+                        activity.observe(prior_result, interval)
+                previous = (now, result)
+                if now - last_saved >= 15:
+                    profile = pipeline.vehicle_profile
+                    app.state.activity.save(activity_id, activity_start, copy.deepcopy(activity).finish(),
+                        {"drive_side": profile.drive_side, "reference_x_ratio": profile.reference_x_ratio,
+                         "reference_y_ratio": profile.reference_y_ratio}, "live")
+                    last_saved = now
                 elapsed = (time.perf_counter() - started) * 1000
                 clock.append(time.perf_counter()); clock = clock[-30:]
                 fps = ((len(clock) - 1) / (clock[-1] - clock[0])) if len(clock) > 1 else None
@@ -369,6 +417,11 @@ def create_app(*, predictor=None, settings=None):
             if pipeline is not None:
                 pipeline.finish()
         finally:
+            if pipeline is not None:
+                profile = pipeline.vehicle_profile
+                app.state.activity.save(activity_id, activity_start, activity.finish(),
+                    {"drive_side": profile.drive_side, "reference_x_ratio": profile.reference_x_ratio,
+                     "reference_y_ratio": profile.reference_y_ratio}, "live")
             app.state.live_slots.release()
 
     return app
@@ -650,6 +703,8 @@ def _process_video(session_id, decode_path, output_path, meta: VideoMetadata, ap
     folder = app.state.storage_dir / session_id
     report_path = folder / "report.json"
     report_path.write_text(json.dumps(report, indent=2), encoding="utf-8")
+    app.state.activity.save(session_id, report["started_at"], report["analysis_summary"],
+                            report["vehicle_profile"], "video")
     session.update(
         status="completed",
         stage="completed",

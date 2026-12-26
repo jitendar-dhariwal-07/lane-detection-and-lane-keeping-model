@@ -20,6 +20,9 @@ class LaneKeepingPipeline:
         self.reference_y_ratio = reference_y_ratio
         self.min_confidence = min_confidence
         self.vehicle_profile = vehicle_profile or VehicleProfile(reference_y_ratio=reference_y_ratio)
+        self._breach_candidate = None
+        self._breach_since = None
+        self.minimum_breach_sec = .3
         self.frames = 0
         self.valid_frames = 0
         self.outside_frames = 0
@@ -39,6 +42,13 @@ class LaneKeepingPipeline:
         raw = geometry["normalized_offset"] if geometry else None
         offset = self.smoother.update(raw, timestamp_sec)
         state = self.state.update(offset)
+        if state.startswith("BREACH_"):
+            if self._breach_candidate != state or self._breach_since is None or timestamp_sec < self._breach_since:
+                self._breach_candidate, self._breach_since = state, timestamp_sec
+            if timestamp_sec - self._breach_since < self.minimum_breach_sec:
+                state = state.replace("BREACH_", "DRIFTING_")
+        else:
+            self._breach_candidate = self._breach_since = None
         self.frames += 1
         if offset is not None:
             self.valid_frames += 1
@@ -112,7 +122,13 @@ class LaneKeepingPipeline:
         cv2.rectangle(annotated, (pad, pad), (min(w - pad, pad * 3 + tw), min(h - pad, pad * 3 + th)), banner_bg, -1)
         cv2.putText(annotated, label, (pad * 2, pad * 2 + th), cv2.FONT_HERSHEY_SIMPLEX, font_scale, banner_fg, font_thickness, cv2.LINE_AA)
         return {
-            "lanes": lanes, "confidence": geometry["confidence"] if geometry else None,
+            "lanes": lanes, "confidence": geometry["confidence"] * .8 if geometry else None,
+            "calibration_status": "approximate_image_space",
+            "lane_visibility": visibility["state"],
+            "unavailability_reason": None if geometry else "reliable_lane_pair_not_found",
+            "infrastructure": {"classification": "NOT_EVALUATED"},
+            "left_lane_confidence": geometry["left_confidence"] if geometry else None,
+            "right_lane_confidence": geometry["right_confidence"] if geometry else None,
             "vehicle_drive_side": self.vehicle_profile.drive_side,
             "reference_method": self.vehicle_profile.reference_method,
             "lane_visibility_state": visibility["state"],

@@ -23,6 +23,14 @@ class TuSimpleExample:
     lanes: tuple[tuple[int, ...], ...]
     h_samples: tuple[int, ...]
     source_label: Path
+    image_width: int = 1280
+    image_height: int = 720
+    source_dataset: str = "TuSimple"
+    sequence_id: str | None = None
+    road_type: str = "unknown"
+    infrastructure: str = "unknown"
+    lane_visibility: str = "UNAVAILABLE"
+    condition_tags: tuple[str, ...] = ()
 
 
 def parse_annotation(data: dict[str, Any], source_label: Path | str = "<memory>") -> TuSimpleExample:
@@ -43,7 +51,27 @@ def parse_annotation(data: dict[str, Any], source_label: Path | str = "<memory>"
         if any(not isinstance(x, int) or x < -2 for x in lane):
             raise ValueError("lane x coordinates must be integers >= -2")
         normalized.append(tuple(lane))
-    return TuSimpleExample(raw_file, tuple(normalized), tuple(h_samples), Path(source_label))
+    if ("image_width" in data) != ("image_height" in data):
+        raise ValueError("image_width and image_height must be provided together")
+    width, height = data.get("image_width", 1280), data.get("image_height", 720)
+    if (not isinstance(width, int) or isinstance(width, bool) or not isinstance(height, int)
+            or isinstance(height, bool) or min(width, height) <= 0):
+        raise ValueError("image_width and image_height must be positive integers")
+    dataset = data.get("source_dataset", "TuSimple")
+    if not isinstance(dataset, str) or not dataset.strip():
+        raise ValueError("source_dataset must be a non-empty string")
+    sequence = data.get("sequence_id")
+    if sequence is not None and (not isinstance(sequence, str) or not sequence.strip()):
+        raise ValueError("sequence_id must be a non-empty string when provided")
+    conditions = data.get("condition_tags", [])
+    if not isinstance(conditions, list) or any(not isinstance(tag, str) for tag in conditions):
+        raise ValueError("condition_tags must be a list of strings")
+    return TuSimpleExample(raw_file, tuple(normalized), tuple(h_samples), Path(source_label),
+                           width, height, dataset.strip(), sequence,
+                           str(data.get("road_type", "unknown")),
+                           str(data.get("infrastructure", "unknown")),
+                           str(data.get("lane_visibility", "UNAVAILABLE")),
+                           tuple(sorted(set(conditions))))
 
 
 def load_annotations(label_files: Iterable[str | Path]) -> list[TuSimpleExample]:
@@ -137,7 +165,11 @@ def create_split_manifests(examples: Iterable[TuSimpleExample], output_dir: str 
         with path.open("w", encoding="utf-8", newline="\n") as f:
             for ex in rows:
                 record = {"raw_file": ex.raw_file, "lanes": ex.lanes,
-                          "h_samples": ex.h_samples}
+                          "h_samples": ex.h_samples, "image_width": ex.image_width,
+                          "image_height": ex.image_height, "source_dataset": ex.source_dataset,
+                          "sequence_id": ex.sequence_id, "road_type": ex.road_type,
+                          "infrastructure": ex.infrastructure, "lane_visibility": ex.lane_visibility,
+                          "condition_tags": ex.condition_tags}
                 f.write(json.dumps(record, separators=(",", ":")) + "\n")
         result[name] = path
     manifest = {"seed": seed, "ratios": ratios, "count": len(ordered), "clip_count": n_clips,
@@ -152,6 +184,9 @@ def dataset_fingerprint(examples: Iterable[TuSimpleExample]) -> str:
     """Stable digest of ordered annotation identity and content."""
     digest = hashlib.sha256()
     for ex in sorted(examples, key=lambda e: (e.raw_file, str(e.source_label))):
-        digest.update(json.dumps([ex.raw_file, ex.lanes, ex.h_samples], separators=(",", ":")).encode())
+        digest.update(json.dumps([ex.raw_file, ex.lanes, ex.h_samples, ex.image_width,
+                                  ex.image_height, ex.source_dataset, ex.sequence_id,
+                                  ex.road_type, ex.infrastructure, ex.lane_visibility,
+                                  ex.condition_tags], separators=(",", ":")).encode())
         digest.update(b"\n")
     return digest.hexdigest()

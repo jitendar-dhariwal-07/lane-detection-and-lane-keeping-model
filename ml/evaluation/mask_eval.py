@@ -17,6 +17,7 @@ class MaskMetrics:
     precision: float
     recall: float
     f1: float
+    iou: float
     false_positives: int
     false_negatives: int
     true_positives: int
@@ -56,6 +57,8 @@ def evaluate_masks(ground_truth: np.ndarray, prediction: np.ndarray, *, toleranc
     precision = tp_pred/p_count if p_count else (1.0 if gt_count == 0 else 0.0)
     recall = tp_gt/gt_count if gt_count else (1.0 if p_count == 0 else 0.0)
     f1 = 2*precision*recall/(precision+recall) if precision+recall else 0.0
+    union = int((gt | pred).sum())
+    iou = int((gt & pred).sum()) / union if union else 1.0
     tp = min(tp_pred, tp_gt)
-    return MaskMetrics(precision, recall, f1, p_count-tp_pred, gt_count-tp_gt,
+    return MaskMetrics(precision, recall, f1, iou, p_count-tp_pred, gt_count-tp_gt,
                        tp, p_count, gt_count)

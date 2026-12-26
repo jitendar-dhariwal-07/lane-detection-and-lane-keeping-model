@@ -32,9 +32,9 @@ def write_weekly_pdf(report, destination, display_name="Local driver"):
                      pct(day["lane_keeping_pct"]), pct(day["breach_pct"]),
                      day["events"]["drift_left"] + day["events"]["drift_right"]])
     table = Table(rows, repeatRows=1, hAlign="LEFT")
-    table.setStyle(TableStyle([("BACKGROUND", (0, 0), (-1, 0), colors.HexColor("#38243F")),
+    table.setStyle(TableStyle([("BACKGROUND", (0, 0), (-1, 0), colors.HexColor("#102638")),
         ("TEXTCOLOR", (0, 0), (-1, 0), colors.white),
-        ("ROWBACKGROUNDS", (0, 1), (-1, -1), [colors.HexColor("#FFF1F7"), colors.HexColor("#EACCE3")]),
+        ("ROWBACKGROUNDS", (0, 1), (-1, -1), [colors.HexColor("#E4F2FB"), colors.HexColor("#C5DDE8")]),
         ("BOTTOMPADDING", (0, 0), (-1, -1), 7), ("TOPPADDING", (0, 0), (-1, -1), 7)]))
     story.extend([table, Spacer(1, 7 * mm), Paragraph("Daily lane keeping", styles["Heading2"])])
     from reportlab.graphics.shapes import Drawing, Rect, String
@@ -44,7 +44,7 @@ def write_weekly_pdf(report, destination, display_name="Local driver"):
         x = 12 + i * 61
         chart.add(String(x, 3, day["date"][5:], fontSize=8))
         if value is not None:
-            chart.add(Rect(x, 17, 30, value * .8, fillColor=colors.HexColor("#FF984D"), strokeColor=None))
+            chart.add(Rect(x, 17, 30, value * .8, fillColor=colors.HexColor("#1689AA"), strokeColor=None))
         chart.add(String(x, 100, pct(value), fontSize=7))
     story.extend([chart, Spacer(1, 5 * mm), Paragraph(
         "Percentages use valid lane-evaluable duration. Uncertain intervals and unconfirmed short breaches are excluded. "

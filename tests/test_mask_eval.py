@@ -9,6 +9,7 @@ def test_perfect_masks():
     gt[2:5, 3] = True
     m = evaluate_masks(gt, gt)
     assert (m.precision, m.recall, m.f1) == (1.0, 1.0, 1.0)
+    assert m.iou == 1.0
     assert (m.false_positives, m.false_negatives) == (0, 0)
 
 
@@ -18,6 +19,7 @@ def test_shifted_and_tolerated_masks():
     exact = evaluate_masks(gt, pred)
     near = evaluate_masks(gt, pred, tolerance_px=1)
     assert exact.f1 == 0
+    assert exact.iou == 0
     assert near.precision == near.recall == near.f1 == 1
 
 

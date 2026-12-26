@@ -8,10 +8,10 @@ import type {
 } from './types';
 
 export const API_BASE_URL =
-  import.meta.env.VITE_API_URL?.replace(/\/+$/, '') || 'http://localhost:8000';
+  import.meta.env.VITE_API_URL?.replace(/\/+$/, '') || '';
 
 export const WS_BASE_URL =
-  import.meta.env.VITE_WS_URL?.replace(/\/+$/, '') || 'ws://localhost:8000';
+  import.meta.env.VITE_WS_URL?.replace(/\/+$/, '') || `${window.location.protocol === 'https:' ? 'wss:' : 'ws:'}//${window.location.host}`;
 
 export const DEFAULT_LIVE_FPS = Number(
   import.meta.env.VITE_DEFAULT_LIVE_FPS || '10',
@@ -114,4 +114,14 @@ export function getSessionCsvUrl(sessionId: string): string {
 
 export function getLiveWsUrl(): string {
   return `${WS_BASE_URL}/ws/live`;
+}
+
+export async function fetchWeeklyReport(week: string, timezone: string): Promise<import('./types').WeeklyReport> {
+  const query = new URLSearchParams({ week_start: week, timezone });
+  const res = await fetch(`${API_BASE_URL}/api/analytics/weekly?${query}`);
+  if (!res.ok) throw new ApiError(await parseErrorDetail(res), res.status);
+  return res.json();
+}
+export function weeklyPdfUrl(week: string, timezone: string): string {
+  return `${API_BASE_URL}/api/analytics/weekly.pdf?${new URLSearchParams({ week_start: week, timezone })}`;
 }

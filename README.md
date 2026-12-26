@@ -137,3 +137,7 @@ The checkpoint is a five-epoch highway baseline with known curved-road, occlusio
 ## Local weekly analytics
 
 See [Weekly analytics and vehicle references](docs/MODE_C_ANALYTICS.md) for PDF commands and current limitations. See the [model card](MODEL_CARD.md) for intended use.
+
+## Driving interface and Indian-road workflows
+
+See [Driving interface and Indian-road workflows](docs/DRIVING_INDIAN_AI.md) for setup, dataset preparation, and limitations.

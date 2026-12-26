@@ -1,76 +1,33 @@
 import { type CSSProperties, useEffect, useRef } from 'react';
+import { CityRoad, FrontCar } from './CityRoad';
 
-interface LaneGuardIntroProps {
-  onSkip: () => void;
-}
-
-const WORD = 'LANEGUARD';
-
-export function LaneGuardIntro({ onSkip }: LaneGuardIntroProps) {
-  const skipRef = useRef<HTMLButtonElement | null>(null);
-
+export function LaneGuardIntro({ onSkip }: { onSkip: () => void }) {
+  const skipRef = useRef<HTMLButtonElement>(null);
   useEffect(() => {
     skipRef.current?.focus();
-    const reduced = window.matchMedia?.('(prefers-reduced-motion: reduce)').matches ?? false;
-    const timer = window.setTimeout(onSkip, reduced ? 80 : 4900);
-    const onKeyDown = (event: KeyboardEvent) => {
-      if (event.key === 'Escape') onSkip();
-    };
-    window.addEventListener('keydown', onKeyDown);
     const motion = window.matchMedia?.('(prefers-reduced-motion: reduce)');
-    const onMotionChange = (event: MediaQueryListEvent) => {
-      if (event.matches) onSkip();
-    };
-    motion?.addEventListener?.('change', onMotionChange);
+    const timer = window.setTimeout(onSkip, motion?.matches ? 80 : 4900);
+    const key = (e: KeyboardEvent) => { if (e.key === 'Escape') onSkip(); };
+    const change = (e: MediaQueryListEvent) => { if (e.matches) onSkip(); };
+    window.addEventListener('keydown', key);
+    motion?.addEventListener?.('change', change);
     return () => {
       window.clearTimeout(timer);
-      window.removeEventListener('keydown', onKeyDown);
-      motion?.removeEventListener?.('change', onMotionChange);
+      window.removeEventListener('keydown', key);
+      motion?.removeEventListener?.('change', change);
     };
   }, [onSkip]);
-
-  return (
-    <div className="intro-overlay" role="dialog" aria-modal="true" aria-label="LaneGuard introduction">
-      <div className="intro-shutter intro-shutter--top" aria-hidden="true" />
-      <div className="intro-shutter intro-shutter--bottom" aria-hidden="true" />
-      <div className="intro-zipper" aria-hidden="true" />
-
-      <div className="intro-brand" aria-label="LANEGUARD">
-        <span className="intro-kicker">DRIVER ASSISTANCE SYSTEMS</span>
-        <div className="intro-word" aria-hidden="true">
-          {Array.from(WORD).map((letter, index) => (
-            <span className="intro-letter" style={{ '--letter-index': index } as CSSProperties} key={`${letter}-${index}`}>
-              {letter}
-            </span>
-          ))}
-        </div>
-        <span className="intro-caption">LANE MONITORING · ACTIVE</span>
-      </div>
-
-      <div className="intro-magnifier" aria-hidden="true">
-        <span className="magnifier-lens"><span className="magnifier-crosshair" /></span>
-        <span className="magnifier-handle" />
-      </div>
-
-      <div className="intro-car" aria-hidden="true">
-        <svg viewBox="0 0 176 82" role="presentation">
-          <path d="M27 48 38 24c3-7 9-11 17-11h59c8 0 14 4 18 11l12 24 10 5v17H20V53z" fill="#38243F" stroke="#EACCE3" strokeWidth="3" />
-          <path d="m46 27 8-9h59l10 18H39z" fill="#FFF1F7" stroke="#EACCE3" strokeWidth="2" />
-          <path d="M84 19v18M31 47h112M20 59h-8m152 0h-8" fill="none" stroke="#FF984D" strokeWidth="3" strokeLinecap="round" />
-          <circle className="intro-wheel" cx="48" cy="68" r="11" fill="#38243F" stroke="#EACCE3" strokeWidth="4" />
-          <circle className="intro-wheel" cx="132" cy="68" r="11" fill="#38243F" stroke="#EACCE3" strokeWidth="4" />
-          <circle cx="48" cy="68" r="3" fill="#FFF1F7" /><circle cx="132" cy="68" r="3" fill="#FFF1F7" />
-          <path d="M147 45h12v7h-9z" fill="#FF984D" />
-        </svg>
-      </div>
-
-      <div className="intro-bottomline" aria-hidden="true">
-        <span>ROAD INSPECTION</span><span>01 — 03</span><span>LANEGUARD / SYSTEMS</span>
-      </div>
-      <button ref={skipRef} className="intro-skip" type="button" onClick={onSkip}>
-        Skip intro <span aria-hidden="true">↗</span>
-      </button>
-      <span className="sr-only" aria-live="polite">LaneGuard introduction. The dashboard is loading behind this animation.</span>
+  return <div className="intro-overlay" role="dialog" aria-modal="true" aria-label="LaneGuard introduction">
+    <div className="intro-city"><CityRoad /></div>
+    <div className="intro-vehicle"><FrontCar /></div>
+    <div className="intro-brand" aria-label="LANEGUARD">
+      <span className="intro-kicker">DRIVER ASSISTANCE SYSTEMS</span>
+      <div className="intro-word" aria-hidden="true">{Array.from('LANEGUARD').map((letter, i) =>
+        <span className="intro-letter" style={{ '--letter-index': i } as CSSProperties} key={i}>{letter}</span>)}</div>
+      <span className="intro-caption">LANE MONITORING</span>
     </div>
-  );
+    <div className="intro-magnifier" aria-hidden="true"><span className="magnifier-lens"/><span className="magnifier-handle"/></div>
+    <div className="intro-bottomline" aria-hidden="true">LANEGUARD / DRIVER CONSOLE</div>
+    <button ref={skipRef} className="intro-skip" type="button" onClick={onSkip}>Skip intro</button>
+  </div>;
 }

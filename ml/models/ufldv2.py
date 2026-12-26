@@ -62,7 +62,7 @@ def save_checkpoint(path, model, *, config, epoch: int, metrics: dict, optimizer
 def load_checkpoint(path, *, device="cpu"):
     payload = torch.load(path, map_location=device, weights_only=False)
     cfg = payload["config"]
-    model = UFLDv2ResNet18(**{k: cfg[k] for k in ("num_row", "num_col", "num_grid", "num_lanes", "input_height", "input_width", "pretrained_backbone")})
+    model = UFLDv2ResNet18(**{k: cfg[k] for k in ("num_row", "num_col", "num_grid", "num_lanes", "input_height", "input_width")}, pretrained_backbone=False)
     current_keys = set(model.state_dict())
     # Earlier checkpoints contained duplicate aliases for the ResNet feature
     # layers. Keep loading those compatible checkpoints while saving a compact

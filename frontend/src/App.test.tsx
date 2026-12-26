@@ -52,7 +52,7 @@ describe('App UI (mocked API & camera)', () => {
             { status: 200 },
           );
         }
-        if (new URL(url).pathname === '/api/videos/analyze') {
+        if (new URL(url, 'http://localhost').pathname === '/api/videos/analyze') {
           return new Response(
             JSON.stringify({
               session_id: 'sess_ui_test',
@@ -129,7 +129,7 @@ describe('App UI (mocked API & camera)', () => {
     expect(screen.queryByText(/APSI Project 3/i)).not.toBeInTheDocument();
     expect(screen.getByRole('heading', { level: 1 })).toHaveTextContent('LaneGuard');
     expect(screen.getByRole('heading', { level: 1 }).querySelector('.hero-highlight')).toHaveTextContent('Guard');
-    expect(screen.getAllByRole('tab')).toHaveLength(2);
+    expect(screen.getAllByRole('tab')).toHaveLength(3);
     expect(screen.queryByRole('tab', { name: /Model.*Limits|Reference/i })).not.toBeInTheDocument();
     expect(screen.queryByText(/Backend Work and Prototype|Documented Limitations/i)).not.toBeInTheDocument();
     await waitFor(() => {
