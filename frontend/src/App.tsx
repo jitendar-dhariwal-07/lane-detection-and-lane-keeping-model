@@ -71,7 +71,7 @@ export function App() {
 
   return (
     <>
-      <div className="ambient-road" aria-hidden="true"><CityRoad /></div>
+      <div className="ambient-road" aria-hidden="true" />
       <div className="app-shell" aria-hidden={introVisible} inert={introVisible}>
       <header className="top-bar">
         <div className="brand-block">

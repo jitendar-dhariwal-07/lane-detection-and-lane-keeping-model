@@ -346,7 +346,15 @@ html, body { background: radial-gradient(ellipse at 75% 0%, #18334a 0%, #0c1723 
   .header-road { left: 20%; opacity: .3; }
   .intro-vehicle { width: 70vw; }
 }
-.ambient-road { position: fixed; inset: 0; z-index: 0; overflow: hidden; pointer-events: none; opacity: .22; }
-.ambient-road .city-road { width: 100%; height: 100%; display: block; }
-.ambient-road::after { content: ''; position: absolute; inset: 0; background: linear-gradient(#090f18aa, #090f1855 45%, #090f18dd); }
+.ambient-road {
+  position: fixed;
+  inset: 0;
+  z-index: 0;
+  pointer-events: none;
+  background-color: var(--bg);
+  background-image: linear-gradient(180deg, rgba(6,15,24,.26), rgba(6,15,24,.68)), url('./assets/urban-road.svg');
+  background-repeat: no-repeat;
+  background-position: center;
+  background-size: cover;
+}
 .app-shell { position: relative; z-index: 1; }
