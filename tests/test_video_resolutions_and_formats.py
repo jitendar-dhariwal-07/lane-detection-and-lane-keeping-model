@@ -196,7 +196,9 @@ def test_green_red_and_uncertain_overlay_colors(monkeypatch, tmp_path: Path):
     assert res_green["annotated"][:, :, 1].sum() > res_green["annotated"][:, :, 2].sum()
 
     breach_pipe = LaneKeepingPipeline(_make_predictor(monkeypatch, tmp_path, mode="breach"))
-    res_red = breach_pipe.process(img, 0.0)
+    initial = breach_pipe.process(img, 0.0)
+    assert initial["status"] == "DRIFTING_LEFT"
+    res_red = breach_pipe.process(img, 0.4)
     assert res_red["status"] == "BREACH_LEFT"
     # Red channel should dominate in BGR (index 2)
     assert res_red["annotated"][:, :, 2].sum() > res_red["annotated"][:, :, 1].sum()

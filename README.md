@@ -41,8 +41,6 @@ The evaluation dataset is a public TuSimple training-set mirror extracted outsid
 
 The current checkpoint remains a TuSimple highway baseline. The normalized Indian-road lane annotation schema and context-stratified TuSimple-protocol evaluator are documented in [docs/INDIAN_ROAD_ADAPTATION.md](docs/INDIAN_ROAD_ADAPTATION.md). Indian-road model performance is not yet validated; the dashboard discloses the current training domain.
 
-See [docs/DATASET_ADAPTATION.md](docs/DATASET_ADAPTATION.md) for the IDD, ILD, and SIDDI source/annotation review and CVAT conversion flow. IDD scene segmentation is not lane ground truth; ILD annotations require review because published labeling may include dividers as lanes. Current lane-only inference does not classify infrastructure. See [MODEL_CARD.md](MODEL_CARD.md) for measured baseline evidence and limitations.
-
 ---
 
 Set paths for the current PowerShell session (the backend reads environment variables; copying `.env.example` alone does not load it):
@@ -134,3 +132,12 @@ npm run build
 Fresh validation on the 362-image seed-42 validation split measured official TuSimple Accuracy **0.7196**, FP **0.2132**, FN **0.2390**. The separate supplementary mask evaluator measured Precision **0.5451**, Recall **0.5477**, F1 **0.5464** (3 px tolerance). These scores are not interchangeable. Full settings, raw values, measured latency and integration evidence are in [reports/week4/report.md](reports/week4/report.md) and [reports/week4/validation.json](reports/week4/validation.json).
 
 The checkpoint is a five-epoch highway baseline with known curved-road, occlusion/shadow, and adjacent-lane assignment failures. Glare and strongly faded markings are not represented in the selected validation examples. Offset is an uncalibrated image-space ratio, not metres. A 20-frame annotated sample video is available at `reports/week3/week3_annotated.mp4`; it is genuine model output but too short to serve as a polished presentation video. No physical camera workflow or deployment to a hosted service has been verified.
+
+
+## Local weekly analytics
+
+See [Weekly analytics and vehicle references](docs/MODE_C_ANALYTICS.md) for PDF commands and current limitations. See the [model card](MODEL_CARD.md) for intended use.
+
+## Driving interface and Indian-road workflows
+
+See [Driving interface and Indian-road workflows](docs/DRIVING_INDIAN_AI.md) for setup, dataset preparation, and limitations.

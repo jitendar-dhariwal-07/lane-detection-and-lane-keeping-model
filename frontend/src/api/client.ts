@@ -1,4 +1,5 @@
 import type {
+  VehicleReference,
   HealthResponse,
   ModelInfoResponse,
   SessionReportResponse,
@@ -7,10 +8,10 @@ import type {
 } from './types';
 
 export const API_BASE_URL =
-  import.meta.env.VITE_API_URL?.replace(/\/+$/, '') || 'http://localhost:8000';
+  import.meta.env.VITE_API_URL?.replace(/\/+$/, '') || '';
 
 export const WS_BASE_URL =
-  import.meta.env.VITE_WS_URL?.replace(/\/+$/, '') || 'ws://localhost:8000';
+  import.meta.env.VITE_WS_URL?.replace(/\/+$/, '') || `${window.location.protocol === 'https:' ? 'wss:' : 'ws:'}//${window.location.host}`;
 
 export const DEFAULT_LIVE_FPS = Number(
   import.meta.env.VITE_DEFAULT_LIVE_FPS || '10',
@@ -67,11 +68,12 @@ export function validateVideoFile(file: File): string | null {
 }
 
 export async function uploadVideoForAnalysis(
-  file: File,
+  file: File, vehicle?: VehicleReference,
 ): Promise<VideoAnalyzeResponse> {
   const formData = new FormData();
   formData.append('file', file);
-  const res = await fetch(`${API_BASE_URL}/api/videos/analyze`, {
+  const query = vehicle ? `?${new URLSearchParams(Object.entries(vehicle).map(([key, value]) => [key, String(value)]))}` : '';
+  const res = await fetch(`${API_BASE_URL}/api/videos/analyze${query}`, {
     method: 'POST',
     body: formData,
   });
@@ -112,4 +114,14 @@ export function getSessionCsvUrl(sessionId: string): string {
 
 export function getLiveWsUrl(): string {
   return `${WS_BASE_URL}/ws/live`;
+}
+
+export async function fetchWeeklyReport(week: string, timezone: string): Promise<import('./types').WeeklyReport> {
+  const query = new URLSearchParams({ week_start: week, timezone });
+  const res = await fetch(`${API_BASE_URL}/api/analytics/weekly?${query}`);
+  if (!res.ok) throw new ApiError(await parseErrorDetail(res), res.status);
+  return res.json();
+}
+export function weeklyPdfUrl(week: string, timezone: string): string {
+  return `${API_BASE_URL}/api/analytics/weekly.pdf?${new URLSearchParams({ week_start: week, timezone })}`;
 }

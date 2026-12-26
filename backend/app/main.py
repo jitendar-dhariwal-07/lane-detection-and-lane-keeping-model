@@ -4,6 +4,7 @@ from __future__ import annotations
 import asyncio
 import base64
 import csv
+import copy
 import io
 import json
 import mmap
@@ -13,11 +14,16 @@ import time
 import uuid
 from concurrent.futures import ThreadPoolExecutor
 from contextlib import asynccontextmanager
+from datetime import date, datetime, timedelta, timezone
+from zoneinfo import ZoneInfo
+from backend.app.activity import ActivityStore
+from ml.lane_keeping.weekly_pdf import write_weekly_pdf
 from pathlib import Path
+from typing import Literal
 
 import cv2
 import numpy as np
-from fastapi import FastAPI, HTTPException, Request, WebSocket, WebSocketDisconnect
+from fastapi import FastAPI, HTTPException, Query, Request, WebSocket, WebSocketDisconnect
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import FileResponse, JSONResponse, StreamingResponse
 
@@ -32,6 +38,8 @@ from backend.app.video_utils import (
 from ml.inference.predictor import LanePredictor
 from ml.lane_keeping.pipeline import LaneKeepingPipeline
 from ml.lane_keeping.visibility import LANE_VISIBILITY_STATES
+from ml.lane_keeping.vehicle import VehicleProfile
+from ml.lane_keeping.analytics import SessionAnalytics
 
 ALLOWED_EXTENSIONS = {".mp4", ".avi", ".mov", ".mkv", ".webm"}
 MAX_LIVE_FRAME_BYTES = 5 * 1024 * 1024
@@ -63,6 +71,7 @@ def create_app(*, predictor=None, settings=None):
     @asynccontextmanager
     async def lifespan(app):
         cfg["storage_dir"].mkdir(parents=True, exist_ok=True)
+        app.state.activity.import_existing()
         if predictor is None:
             checkpoint = Path(cfg["checkpoint"])
             if not checkpoint.is_file():
@@ -79,6 +88,8 @@ def create_app(*, predictor=None, settings=None):
     app.state.predictor = predictor
     app.state.checkpoint_path = Path(cfg["checkpoint"])
     app.state.storage_dir = Path(cfg["storage_dir"])
+    app.state.activity = ActivityStore(app.state.storage_dir)
+    app.state.minimum_day_seconds = float(os.getenv("MINIMUM_DAY_SECONDS", "60"))
     app.state.max_upload_mb = int(cfg["max_upload_mb"])
     app.state.video_config = {
         "frame_sample_stride": int(cfg["frame_sample_stride"]),
@@ -104,6 +115,29 @@ def create_app(*, predictor=None, settings=None):
         if session is None:
             raise HTTPException(404, "session not found")
         return session
+
+    def weekly_data(week_start, zone):
+        try:
+            tz = ZoneInfo(zone)
+            today = datetime.now(tz).date()
+            start = date.fromisoformat(week_start) if week_start else today - timedelta(days=today.weekday())
+            return app.state.activity.weekly(start, zone, app.state.minimum_day_seconds)
+        except (ValueError, KeyError) as exc:
+            raise HTTPException(422, "Use a Monday date and a valid IANA timezone") from exc
+
+    @app.get("/api/analytics/weekly")
+    async def weekly_analytics(week_start: str | None = None, timezone: str = "Asia/Kolkata"):
+        return weekly_data(week_start, timezone)
+
+    @app.get("/api/analytics/weekly.pdf")
+    async def weekly_pdf(week_start: str | None = None, timezone: str = "Asia/Kolkata"):
+        report = weekly_data(week_start, timezone)
+        if report["active_days"] == 0:
+            raise HTTPException(409, "No completed activity days in this week")
+        output = io.BytesIO()
+        write_weekly_pdf(report, output)
+        return StreamingResponse(iter([output.getvalue()]), media_type="application/pdf",
+            headers={"Content-Disposition": 'attachment; filename="laneguard-weekly.pdf"'})
 
     @app.get("/api/health")
     async def health():
@@ -206,7 +240,9 @@ def create_app(*, predictor=None, settings=None):
                     base64.b64encode(encoded).decode("ascii") if encoded_ok else None}
 
     @app.post("/api/videos/analyze", status_code=202)
-    async def analyze_video(request: Request):
+    async def analyze_video(request: Request, drive_side: Literal["RHD", "LHD"] = "LHD",
+                            reference_x_ratio: float = Query(.5, gt=0, lt=1),
+                            reference_y_ratio: float = Query(.75, gt=0, lt=1)):
         if app.state.predictor is None:
             raise HTTPException(503, "model is not loaded")
         max_bytes = app.state.max_upload_mb * 1024 * 1024
@@ -262,6 +298,8 @@ def create_app(*, predictor=None, settings=None):
                 "decode_path": decode_path,
                 "output_path": None,
                 "report_path": None,
+                "started_at": datetime.now(timezone.utc).isoformat(),
+                "vehicle_profile": VehicleProfile(drive_side, reference_x_ratio, reference_y_ratio),
             }
             app.state.executor.submit(
                 _run_video_job, session_id, decode_path, output_path, meta, app
@@ -329,14 +367,28 @@ def create_app(*, predictor=None, settings=None):
             await websocket.close(code=1013, reason="live session limit reached")
             return
         await websocket.accept()
-        pipeline = new_pipeline()
+        pipeline = None
         clock = []
+        activity = SessionAnalytics()
+        activity_start = datetime.now(timezone.utc).isoformat()
+        activity_id = "live_" + uuid.uuid4().hex
+        previous = None
+        last_saved = time.monotonic()
         try:
             while True:
                 packet = await websocket.receive_json()
                 if packet.get("type") != "frame":
                     await websocket.send_json({"type": "error", "error": "expected type=frame"})
                     continue
+                if pipeline is None:
+                    try:
+                        profile = VehicleProfile(packet.get("drive_side", "LHD"),
+                            float(packet.get("reference_x_ratio", .5)),
+                            float(packet.get("reference_y_ratio", app.state.lane_config["reference_y_ratio"])))
+                    except (ValueError, TypeError):
+                        await websocket.send_json({"type": "error", "error": "invalid vehicle reference"})
+                        continue
+                    pipeline = LaneKeepingPipeline(app.state.predictor, **app.state.lane_config, vehicle_profile=profile)
                 encoded = packet.get("image_b64", "")
                 if not isinstance(encoded, str) or len(encoded) > MAX_LIVE_FRAME_BYTES * 4 // 3 + 16:
                     await websocket.send_json({"type": "error", "seq": packet.get("seq"), "error": "frame exceeds 5 MB"})
@@ -365,12 +417,27 @@ def create_app(*, predictor=None, settings=None):
                 started = time.perf_counter()
                 result = await asyncio.to_thread(_process_locked, app.state.inference_lock,
                                                  pipeline, image, timestamp)
+                now = time.monotonic()
+                if previous is not None:
+                    prior_time, prior_result = previous
+                    interval = now - prior_time
+                    if 0 < interval <= 1.0:
+                        activity.observe(prior_result, interval)
+                previous = (now, result)
+                if now - last_saved >= 15:
+                    profile = pipeline.vehicle_profile
+                    app.state.activity.save(activity_id, activity_start, copy.deepcopy(activity).finish(),
+                        {"drive_side": profile.drive_side, "reference_x_ratio": profile.reference_x_ratio,
+                         "reference_y_ratio": profile.reference_y_ratio}, "live")
+                    last_saved = now
                 elapsed = (time.perf_counter() - started) * 1000
                 clock.append(time.perf_counter()); clock = clock[-30:]
                 fps = ((len(clock) - 1) / (clock[-1] - clock[0])) if len(clock) > 1 else None
                 ok, jpg = cv2.imencode(".jpg", result.pop("annotated"), [cv2.IMWRITE_JPEG_QUALITY, 80])
                 geo = result["geometry"] or {}
                 await websocket.send_json({"type": "result", "seq": packet.get("seq"),
+                    "vehicle_drive_side": pipeline.vehicle_profile.drive_side,
+                    "reference_method": pipeline.vehicle_profile.reference_method,
                     "status": result["status"], "normalized_offset": result["normalized_offset"],
                     "lane_visibility_state": result["lane_visibility_state"],
                     "confident_lane_count": result["confident_lane_count"],
@@ -398,8 +465,14 @@ def create_app(*, predictor=None, settings=None):
                     "events": result["events"], "latency_ms": elapsed, "measured_fps": fps,
                     "annotated_b64": base64.b64encode(jpg).decode("ascii") if ok else None})
         except WebSocketDisconnect:
-            pipeline.finish()
+            if pipeline is not None:
+                pipeline.finish()
         finally:
+            if pipeline is not None:
+                profile = pipeline.vehicle_profile
+                app.state.activity.save(activity_id, activity_start, activity.finish(),
+                    {"drive_side": profile.drive_side, "reference_x_ratio": profile.reference_x_ratio,
+                     "reference_y_ratio": profile.reference_y_ratio}, "live")
             app.state.live_slots.release()
 
     return app
@@ -561,7 +634,9 @@ def _process_video(session_id, decode_path, output_path, meta: VideoMetadata, ap
         cap.release()
         raise ValueError("annotated video writer could not be opened")
 
-    pipe = LaneKeepingPipeline(app.state.predictor, **app.state.lane_config)
+    profile = session.get("vehicle_profile") or VehicleProfile(reference_y_ratio=app.state.lane_config["reference_y_ratio"])
+    pipe = LaneKeepingPipeline(app.state.predictor, **app.state.lane_config, vehicle_profile=profile)
+    analytics = SessionAnalytics()
     read_idx = count = valid = outside = 0
     lane_visibility_counts = {state: 0 for state in LANE_VISIBILITY_STATES}
     unavailable_reasons = {}
@@ -585,6 +660,8 @@ def _process_video(session_id, decode_path, output_path, meta: VideoMetadata, ap
 
             with app.state.inference_lock:
                 result = pipe.process(frame, (read_idx - 1) / fps)
+            represented_frames = min(stride, max(1, meta.frame_count - (read_idx - 1))) if meta.frame_count else stride
+            analytics.observe(result, represented_frames / fps)
             writer.write(result["annotated"])
             count += 1
             model_ms += result["latency_ms"]
@@ -634,9 +711,13 @@ def _process_video(session_id, decode_path, output_path, meta: VideoMetadata, ap
         mask_validation = {"TuSimple": legacy_mask}
     report = {
         "session_id": session_id,
+        "started_at": session.get("started_at"),
         "duration_sec": (read_idx / fps) if read_idx else (count / out_fps),
         "fps": out_fps,
         "total_frames": count,
+        "vehicle_profile": {"drive_side": profile.drive_side, "reference_x_ratio": profile.reference_x_ratio,
+                            "reference_y_ratio": profile.reference_y_ratio, "reference_method": profile.reference_method},
+        "analysis_summary": analytics.finish(),
         "frames_valid_lanes": valid,
         "lane_visibility_counts": lane_visibility_counts,
         "road_scene_analysis_available": False,
@@ -669,7 +750,7 @@ def _process_video(session_id, decode_path, output_path, meta: VideoMetadata, ap
         "end_to_end_fps": count / total_sec if total_sec > 0 else None,
         "encoding_time_sec": round(encode_sec, 3),
         "total_processing_sec": round(total_sec, 3),
-        "offset_definition": "(image_center_x - lane_center_x) / (lane_width_px / 2); positive is right of lane center",
+        "offset_definition": "(vehicle_reference_x - lane_center_x) / (lane_width_px / 2); positive is right of lane center",
         "thresholds": {
             "drift": app.state.lane_config["drift_threshold"],
             "breach": app.state.lane_config["breach_threshold"],
@@ -695,6 +776,8 @@ def _process_video(session_id, decode_path, output_path, meta: VideoMetadata, ap
     folder = app.state.storage_dir / session_id
     report_path = folder / "report.json"
     report_path.write_text(json.dumps(report, indent=2), encoding="utf-8")
+    app.state.activity.save(session_id, report["started_at"], report["analysis_summary"],
+                            report["vehicle_profile"], "video")
     session.update(
         status="completed",
         stage="completed",

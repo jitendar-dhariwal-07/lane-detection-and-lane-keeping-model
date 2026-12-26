@@ -11,7 +11,7 @@ from ml.datasets.row_anchor import ROW_ANCHORS, TuSimpleRowDataset
 from ml.datasets.tusimple import load_annotations
 from ml.evaluation.tusimple_eval import evaluate_dataset
 from ml.evaluation.mask_eval import evaluate_masks
-from ml.models.ufldv2 import UFLDv2ResNet18, save_checkpoint
+from ml.models.ufldv2 import UFLDv2ResNet18, save_checkpoint, load_checkpoint
 
 def seed_everything(seed):
     random.seed(seed); np.random.seed(seed); torch.manual_seed(seed)
@@ -118,6 +118,7 @@ def _empty_mask_counts():
 def main():
     p=argparse.ArgumentParser(); p.add_argument("--root",required=True); p.add_argument("--train-manifest",required=True); p.add_argument("--val-manifest",required=True)
     p.add_argument("--config",default="configs/week2_tusimple.json"); p.add_argument("--output-dir",required=True)
+    p.add_argument("--init-checkpoint", help="Initialize from a compatible baseline checkpoint")
     a=p.parse_args(); cfg=json.loads(Path(a.config).read_text(encoding="utf-8")); seed_everything(cfg["seed"])
     device=torch.device(("cuda" if torch.cuda.is_available() else "cpu") if cfg["device"]=="auto" else cfg["device"])
     if device.type=="cuda":
@@ -130,7 +131,21 @@ def main():
     cfg["validation_datasets"] = sorted({row.source_dataset for row in val.rows})
     train_loader=DataLoader(train,batch_size=cfg["batch_size"],shuffle=True,num_workers=cfg["workers"],generator=torch.Generator().manual_seed(cfg["seed"]),pin_memory=device.type=="cuda")
     val_loader=DataLoader(val,batch_size=cfg["batch_size"],shuffle=False,num_workers=cfg["workers"])
-    model=UFLDv2ResNet18(**{k:cfg[k] for k in ("num_row","num_col","num_grid","num_lanes","input_height","input_width","pretrained_backbone")}).to(device)
+    out=Path(a.output_dir)
+    if (out/"best.pt").exists() or (out/"last.pt").exists() or (out/"training.jsonl").exists():
+        raise ValueError("Output directory already contains a training run; choose a new directory")
+    def split_key(row):
+        return (row.source_dataset, row.sequence_id or str(Path(row.raw_file).parent))
+    if {split_key(row) for row in train.rows} & {split_key(row) for row in val.rows}:
+        raise ValueError("Training and validation sequences overlap")
+    if a.init_checkpoint:
+        model, checkpoint=load_checkpoint(a.init_checkpoint, device=device)
+        for key in ("num_row","num_col","num_grid","num_lanes","input_height","input_width"):
+            if checkpoint["config"][key] != cfg[key]:
+                raise ValueError("Checkpoint architecture mismatch: "+key)
+        cfg["initial_checkpoint"] = str(a.init_checkpoint)
+    else:
+        model=UFLDv2ResNet18(**{k:cfg[k] for k in ("num_row","num_col","num_grid","num_lanes","input_height","input_width","pretrained_backbone")}).to(device)
     optimizer=torch.optim.SGD(model.parameters(),lr=cfg["learning_rate"],momentum=.9,weight_decay=cfg["weight_decay"])
     amp=torch.amp.GradScaler("cuda",enabled=bool(cfg["amp"] and device.type=="cuda"))
     out=Path(a.output_dir); out.mkdir(parents=True,exist_ok=True); (out/"config.json").write_text(json.dumps(cfg,indent=2)+"\n")

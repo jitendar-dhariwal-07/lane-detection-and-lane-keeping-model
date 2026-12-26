@@ -1,0 +1,21 @@
+{
+  "seed": 42,
+  "input_width": 800,
+  "input_height": 288,
+  "num_row": 56,
+  "num_col": 41,
+  "num_grid": 100,
+  "num_lanes": 4,
+  "pretrained_backbone": false,
+  "batch_size": 1,
+  "epochs": 10,
+  "learning_rate": 0.0003,
+  "weight_decay": 0.0001,
+  "workers": 0,
+  "existence_loss_weight": 1.0,
+  "mean_loss_weight": 0.05,
+  "amp": false,
+  "device": "auto",
+  "validation_limit": 0,
+  "official_match_threshold": 0.85
+}

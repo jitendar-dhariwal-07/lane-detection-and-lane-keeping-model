@@ -1,13 +1,20 @@
 import { useCallback, useEffect, useState } from 'react';
 import { fetchHealth, fetchModelInfo } from './api/client';
-import type { HealthResponse, ModelInfoResponse } from './api/types';
+import type { HealthResponse, ModelInfoResponse, VehicleReference } from './api/types';
 import { LiveCameraPanel } from './components/LiveCameraPanel';
 import { VideoUploadPanel } from './components/VideoUploadPanel';
+import { CityRoad } from './components/CityRoad';
+import { WeeklyPerformance } from './components/WeeklyPerformance';
 import { LaneGuardIntro } from './components/LaneGuardIntro';
 
-type ActiveTab = 'live' | 'upload';
+type ActiveTab = 'live' | 'upload' | 'weekly';
 
 export function App() {
+  const [vehicle, setVehicle] = useState<VehicleReference>(loadVehicleReference);
+  const [liveRunning, setLiveRunning] = useState(false);
+  useEffect(() => {
+    try { localStorage.setItem('laneguard-vehicle', JSON.stringify(vehicle)); } catch { /* storage unavailable */ }
+  }, [vehicle]);
   const [activeTab, setActiveTab] = useState<ActiveTab>('live');
   const [health, setHealth] = useState<HealthResponse | null>(null);
   const [modelInfo, setModelInfo] = useState<ModelInfoResponse | null>(null);
@@ -55,19 +62,22 @@ export function App() {
       }
     };
     void load();
+    const retry = window.setInterval(() => void load(), 15000);
     return () => {
+      window.clearInterval(retry);
       mounted = false;
     };
   }, []);
 
   return (
     <>
+      <div className="ambient-road" aria-hidden="true"><CityRoad /></div>
       <div className="app-shell" aria-hidden={introVisible} inert={introVisible}>
       <header className="top-bar">
         <div className="brand-block">
           <span className="brand-monogram" aria-hidden="true">LG</span>
           <div>
-            <p className="eyebrow">DRIVER ASSISTANCE / MONITOR</p>
+            <p className="eyebrow">DRIVER CONSOLE / LANE TELEMETRY</p>
             <h1 aria-label="LaneGuard"><span>Lane</span><span className="hero-highlight">Guard</span></h1>
             <p className="subtitle">
               Lane monitoring · Does not control the vehicle or provide autonomous steering
@@ -86,6 +96,7 @@ export function App() {
             </span>
           </div>
         </div>
+        <div className="header-road" aria-hidden="true"><CityRoad /></div>
       </header>
 
       {backendError && (
@@ -120,18 +131,35 @@ export function App() {
         </div>
       )}
 
-      <nav className="tab-nav" aria-label="Application modes" role="tablist">
+      <aside className="dashboard-sidebar">
+      <nav className="tab-nav gear-selector" data-active={activeTab} aria-label="Application modes" role="tablist">
         <button type="button" role="tab" id="tab-live" aria-label="Mode A: Live Camera" aria-controls="panel-live" aria-selected={activeTab === 'live'} className={`tab-btn ${activeTab === 'live' ? 'is-active' : ''}`} onClick={() => setActiveTab('live')}>
           <NavIcon name="camera" /><span><small>MODE A</small>Live camera</span>
         </button>
         <button type="button" role="tab" id="tab-upload" aria-label="Mode B: Video Upload & Report" aria-controls="panel-upload" aria-selected={activeTab === 'upload'} className={`tab-btn ${activeTab === 'upload' ? 'is-active' : ''}`} onClick={() => setActiveTab('upload')}>
           <NavIcon name="upload" /><span><small>MODE B</small>Video analysis</span>
         </button>
+        <button type="button" role="tab" id="tab-weekly" aria-label="Mode C: Weekly Performance" aria-controls="panel-weekly" aria-selected={activeTab === 'weekly'} className={`tab-btn ${activeTab === 'weekly' ? 'is-active' : ''}`} onClick={() => setActiveTab('weekly')}>
+          <NavIcon name="chart" /><span><small>MODE C</small>Weekly performance</span>
+        </button>
       </nav>
+      <fieldset className="vehicle-reference" disabled={liveRunning}>
+        <legend>Vehicle reference</legend>
+        <label>Drive side <select value={vehicle.drive_side} onChange={e => setVehicle({ ...vehicle, drive_side: e.target.value as VehicleReference['drive_side'] })}>
+          <option value="LHD">Left-hand drive</option><option value="RHD">Right-hand drive</option>
+        </select></label>
+        <label>Image reference X <input type="number" min="0.01" max="0.99" step="0.01" value={vehicle.reference_x_ratio}
+          onChange={e => { const x = Number(e.target.value); if (x > 0 && x < 1) setVehicle({ ...vehicle, reference_x_ratio: x }); }} /></label>
+        <label>Image reference Y <input type="number" min="0.01" max="0.99" step="0.01" value={vehicle.reference_y_ratio}
+          onChange={e => { const y = Number(e.target.value); if (y > 0 && y < 1) setVehicle({ ...vehicle, reference_y_ratio: y }); }} /></label>
+        <small>Image ratios are approximate until calibrated. Drive side does not reverse lane boundaries.</small>
+      </fieldset>
+      </aside>
 
       <main className="main-content" id={`panel-${activeTab}`} role="tabpanel" aria-labelledby={`tab-${activeTab}`} tabIndex={0}>
-        {activeTab === 'live' && <LiveCameraPanel />}
-        {activeTab === 'upload' && <VideoUploadPanel />}
+        {activeTab === 'live' && <LiveCameraPanel vehicle={vehicle} onRunningChange={setLiveRunning} />}
+        {activeTab === 'upload' && <VideoUploadPanel vehicle={vehicle} />}
+        {activeTab === 'weekly' && <WeeklyPerformance />}
       </main>
       </div>
       {introVisible && <LaneGuardIntro onSkip={finishIntro} />}
@@ -139,11 +167,21 @@ export function App() {
   );
 }
 
-function NavIcon({ name }: { name: 'camera' | 'upload' }) {
+function loadVehicleReference(): VehicleReference {
+  const fallback: VehicleReference = { drive_side: 'LHD', reference_x_ratio: .5, reference_y_ratio: .75 };
+  try {
+    const value = JSON.parse(localStorage.getItem('laneguard-vehicle') || 'null');
+    if (value && ['RHD', 'LHD'].includes(value.drive_side) && value.reference_x_ratio > 0 && value.reference_x_ratio < 1
+      && value.reference_y_ratio > 0 && value.reference_y_ratio < 1) return value;
+  } catch { /* storage unavailable or invalid */ }
+  return fallback;
+}
+
+function NavIcon({ name }: { name: 'camera' | 'upload' | 'chart' }) {
   const common = { width: 20, height: 20, viewBox: '0 0 24 24', fill: 'none', stroke: 'currentColor', strokeWidth: 1.7, strokeLinecap: 'round' as const, strokeLinejoin: 'round' as const, 'aria-hidden': true as const };
   if (name === 'camera') return <svg {...common}><path d="M4 7.5h3l1.5-2h7l1.5 2h3v11H4z" /><circle cx="12" cy="13" r="3.5" /></svg>;
   if (name === 'upload') return <svg {...common}><path d="M12 15V4m0 0L8 8m4-4 4 4" /><path d="M5 14v5h14v-5" /></svg>;
-  return <svg {...common}><path d="M12 4v16M4 12h16" /></svg>;
+  return <svg {...common}><path d="M4 20h16M7 16v-5M12 16V5M17 16V8" /></svg>;
 }
 
 export default App;
