@@ -28,6 +28,8 @@
    ```
 4. Copy `backend\.env.example` to `backend\.env` and set `TUSIMPLE_ROOT` to your local dataset directory (recommended outside OneDrive, e.g. `C:\datasets\tusimple`).
 
+For optional multi-region experiments, keep all datasets in licensed external storage. Review [DATASET_ADAPTATION.md](DATASET_ADAPTATION.md), convert only verified painted-lane CVAT labels with `scripts/convert_cvat_lanes.py`, and create sequence-level train/val/test manifests with `scripts/prepare_indian_data.py`. Training accepts the same row-anchor manifest format and records validation results by dataset and tagged condition. The repository contains no Indian data or Indian-trained weights; install the existing pinned requirements before running the trainer or backend.
+
 ---
 
 ## 3. Frontend Environment (React + TypeScript + Vite)

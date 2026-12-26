@@ -105,9 +105,29 @@ export function App() {
         </div>
       )}
 
-      {modelInfo?.adaptation_status === 'baseline_only' && (
+      {modelInfo && (
         <div className="model-domain-note" role="note">
-          Model coverage: {modelInfo.training_domains.join(', ')}. Indian-road adaptation is not yet validated.
+          Model coverage: {modelInfo.training_domains.join(', ')}.
+          {modelInfo.adaptation_status === 'baseline_only' && ' Indian-road adaptation is not yet validated.'}
+          {modelInfo.evaluation_by_dataset && (
+            <div className="domain-evaluations" aria-label="Evaluation results by dataset">
+              {Object.entries(modelInfo.evaluation_by_dataset).map(([dataset, evaluation]) => (
+                <span key={dataset}><strong>{dataset}</strong>: {evaluation.status === 'evaluated' && evaluation.metrics
+                  ? Object.entries(evaluation.metrics).filter(([, value]) => value != null)
+                    .map(([metric, value]) => `${metric} ${typeof value === 'number' ? value.toFixed(3) : value}`).join(' · ')
+                  : 'not evaluated'}</span>
+              ))}
+            </div>
+          )}
+          {modelInfo.evaluation_by_condition && Object.keys(modelInfo.evaluation_by_condition).length > 0 && (
+            <div className="domain-evaluations" aria-label="Evaluation results by road condition">
+              {Object.entries(modelInfo.evaluation_by_condition).map(([condition, metrics]) => (
+                <span key={condition}><strong>{condition.replaceAll('_', ' ')}</strong>: {Object.entries(metrics)
+                  .filter(([, value]) => value != null && typeof value === 'number')
+                  .map(([metric, value]) => `${metric} ${value!.toFixed(3)}`).join(' · ')}</span>
+              ))}
+            </div>
+          )}
         </div>
       )}
 

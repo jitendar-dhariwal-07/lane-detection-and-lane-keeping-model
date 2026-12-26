@@ -152,14 +152,43 @@ def create_app(*, predictor=None, settings=None):
         model = app.state.predictor
         if model is None:
             raise HTTPException(503, "model is not loaded")
-        return {"name": "UFLDv2-ResNet18", "version": "0.1.0", "dataset": "TuSimple",
-                "training_domains": ["TuSimple highway"],
-                "adaptation_status": "baseline_only",
+        metadata = getattr(model, "metadata", {}) or {}
+        model_config = metadata.get("config", {})
+        datasets = model_config.get("training_datasets", ["TuSimple"])
+        domains = ["TuSimple highway" if name == "TuSimple" else name for name in datasets]
+        checkpoint_metrics = metadata.get("metrics", {}) or {}
+        validation = (checkpoint_metrics.get("val", {}) or {}) if isinstance(checkpoint_metrics, dict) else {}
+        official = validation.get("tusimple_official")
+        masks = validation.get("supplementary_mask_by_dataset", {}) or {}
+        legacy_mask = validation.get("supplementary_mask")
+        if not masks and legacy_mask:
+            masks = {"TuSimple": legacy_mask}
+        evaluations = {name: {"status": "evaluated" if name in masks else "not_evaluated",
+                              "metrics": masks.get(name)}
+                       for name in sorted(set(datasets) | set(masks))}
+        if official:
+            evaluations["TuSimple"] = {"status": "evaluated", "protocol": "official TuSimple",
+                "metrics": {"accuracy": official.get("accuracy"), "fp": official.get("false_positives"),
+                            "fn": official.get("false_negatives"),
+                            **(masks.get("TuSimple", {}) if isinstance(masks, dict) else {})}}
+        for name in datasets:
+            evaluations.setdefault(name, {"status": "not_evaluated", "metrics": None})
+        evaluations.setdefault("IndianRoads", {"status": "not_evaluated", "metrics": None})
+        adaptation_status = ("baseline_only" if datasets == ["TuSimple"] else
+                             "multi_dataset_checkpoint" if len(datasets) > 1 else "adapted_checkpoint")
+        return {"name": "UFLDv2-ResNet18", "version": "0.1.0", "dataset": ", ".join(datasets),
+                "training_domains": domains,
+                "adaptation_status": adaptation_status,
+                "evaluation_by_dataset": evaluations,
+                "evaluation_by_condition": validation.get("supplementary_mask_by_condition", {}),
                 "input_size": [model.config["input_height"], model.config["input_width"]],
                 "runtime": "pytorch", "device": str(model.device),
-                "metrics": {"tusimple_accuracy": .7196, "tusimple_fp": .2132,
-                            "tusimple_fn": .2390, "mask_f1": .5464},
-                "limitations": ["TuSimple highway baseline; uncalibrated image-space offset.",
+                "metrics": {"tusimple_accuracy": official.get("accuracy") if official else None,
+                            "tusimple_fp": official.get("false_positives") if official else None,
+                            "tusimple_fn": official.get("false_negatives") if official else None,
+                            "mask_f1": (masks.get("TuSimple") or {}).get("f1")},
+                "limitations": ["Uncalibrated monocular image-space offset.",
+                                "Infrastructure and road-environment classification are not configured.",
                                 "Demo thresholds are not safety limits."]}
 
     @app.post("/api/infer/image")
@@ -184,6 +213,15 @@ def create_app(*, predictor=None, settings=None):
         encoded_ok, encoded = cv2.imencode(".jpg", result.pop("annotated"))
         return {"lanes": result["lanes"], "geometry": result["geometry"],
                 "normalized_offset": result["normalized_offset"], "confidence": result["confidence"],
+                "lane_visibility": result["lane_visibility"],
+                "analysis_available": result["analysis_available"],
+                "unavailability_reason": result["unavailability_reason"],
+                "observation_scope": result["observation_scope"],
+                "environment_category": result["environment_category"],
+                "infrastructure": result["infrastructure"],
+                "lane_confidences": result["lane_confidences"],
+                "left_lane_confidence": result["left_lane_confidence"],
+                "right_lane_confidence": result["right_lane_confidence"],
                 "status": result["status"], "breach_events": result["events"],
                 "lane_visibility_state": result["lane_visibility_state"],
                 "confident_lane_count": result["confident_lane_count"],
@@ -195,6 +233,9 @@ def create_app(*, predictor=None, settings=None):
                 "infrastructure_detections": result["infrastructure_detections"],
                 "road_scene_analysis_available": result["road_scene_analysis_available"],
                 "road_scene_unavailable_reason": result["road_scene_unavailable_reason"],
+                "lane_keeping": ({"status": result["status"],
+                                  "normalized_offset": result["normalized_offset"]}
+                                 if result["analysis_available"] else None),
                 "latency_ms": result["latency_ms"], "annotated_b64":
                     base64.b64encode(encoded).decode("ascii") if encoded_ok else None}
 
@@ -410,6 +451,16 @@ def create_app(*, predictor=None, settings=None):
                     "road_scene_unavailable_reason": result["road_scene_unavailable_reason"],
                     "confidence": result["confidence"], "left_lane": geo.get("left_lane"),
                     "right_lane": geo.get("right_lane"), "lane_center_x": geo.get("lane_center_x"),
+                    "lane_visibility": result["lane_visibility"],
+                    "unavailability_reason": result["unavailability_reason"],
+                    "observation_scope": result["observation_scope"],
+                    "environment_category": result["environment_category"],
+                    "infrastructure": result["infrastructure"],
+                    "left_lane_confidence": result["left_lane_confidence"],
+                    "right_lane_confidence": result["right_lane_confidence"],
+                    "lane_keeping": ({"status": result["status"],
+                                      "normalized_offset": result["normalized_offset"]}
+                                     if result["analysis_available"] else None),
                     "breach_active": result["breach_active"], "breach_count": result["breach_count"],
                     "events": result["events"], "latency_ms": elapsed, "measured_fps": fps,
                     "annotated_b64": base64.b64encode(jpg).decode("ascii") if ok else None})
@@ -588,9 +639,8 @@ def _process_video(session_id, decode_path, output_path, meta: VideoMetadata, ap
     analytics = SessionAnalytics()
     read_idx = count = valid = outside = 0
     lane_visibility_counts = {state: 0 for state in LANE_VISIBILITY_STATES}
-    model_ms = 0.0
-    started = time.perf_counter()
-
+    unavailable_reasons = {}
+    model_ms = 0.0; started = time.perf_counter()
     try:
         while True:
             if (time.perf_counter() - started) > timeout_sec:
@@ -615,6 +665,9 @@ def _process_video(session_id, decode_path, output_path, meta: VideoMetadata, ap
             writer.write(result["annotated"])
             count += 1
             model_ms += result["latency_ms"]
+            reason = result["unavailability_reason"]
+            if reason:
+                unavailable_reasons[reason] = unavailable_reasons.get(reason, 0) + 1
             valid += int(result["analysis_available"])
             outside += int(result["status"].startswith("BREACH"))
             lane_visibility_counts[result["lane_visibility_state"]] += 1
@@ -648,6 +701,14 @@ def _process_video(session_id, decode_path, output_path, meta: VideoMetadata, ap
 
     events = pipe.events.snapshot()
     total_sec = time.perf_counter() - started
+    metadata = getattr(app.state.predictor, "metadata", {}) or {}
+    model_config = metadata.get("config", {})
+    validation = (metadata.get("metrics", {}) or {}).get("val", {})
+    official_validation = validation.get("tusimple_official")
+    mask_validation = validation.get("supplementary_mask_by_dataset", {}) or {}
+    legacy_mask = validation.get("supplementary_mask")
+    if not mask_validation and legacy_mask:
+        mask_validation = {"TuSimple": legacy_mask}
     report = {
         "session_id": session_id,
         "started_at": session.get("started_at"),
@@ -661,11 +722,20 @@ def _process_video(session_id, decode_path, output_path, meta: VideoMetadata, ap
         "lane_visibility_counts": lane_visibility_counts,
         "road_scene_analysis_available": False,
         "road_scene_unavailable_reason": "no_road_scene_segmenter_configured",
+        "analysis_available": valid > 0,
+        "unavailability_reason_counts": unavailable_reasons,
+        "environment_category": "UNKNOWN",
+        "infrastructure": {"classification": "NOT_EVALUATED", "confidence": None, "warnings": [],
+                           "reason": "no infrastructure model is configured"},
+        "infrastructure_evaluation": "not performed; no infrastructure model is configured",
+        "lane_keeping": ({"percentage": round(100 * (valid - outside) / valid, 2),
+                          "available_frames": valid, "total_frames": count}
+                         if valid else None),
         "lane_keeping_pct": round(100 * (valid - outside) / valid, 2) if valid else None,
-        "time_in_lane_sec": max(0.0, (valid - outside) / out_fps),
-        "time_outside_lane_sec": outside / out_fps,
-        "breach_count": len(events),
-        "breach_events": events,
+        "time_in_lane_sec": max(0.0, (valid - outside) / out_fps) if valid else None,
+        "time_outside_lane_sec": outside / out_fps if valid else None,
+        "observation_scope": "lane_detector_output",
+        "breach_count": len(events), "breach_events": events,
         "annotated_video_url": f"/api/sessions/{session_id}/video",
         "original_video_url": f"/api/sessions/{session_id}/original",
         "video_metadata": {
@@ -696,10 +766,13 @@ def _process_video(session_id, decode_path, output_path, meta: VideoMetadata, ap
             for key in ("input_width", "input_height", "num_grid", "num_lanes")
             if key in getattr(app.state.predictor, "config", {})
         },
-        "evaluation_split": "Week 2 TuSimple validation split",
-        "official_validation": {"accuracy": 0.7196, "fp": 0.2132, "fn": 0.2390},
-        "supplementary_mask_validation": {"f1": 0.5464},
-    }
+        "evaluation_split": "checkpoint validation data; dataset-separated metrics",
+        "official_validation": ({"accuracy": official_validation.get("accuracy"),
+                                 "fp": official_validation.get("false_positives"),
+                                 "fn": official_validation.get("false_negatives")}
+                                if official_validation else None),
+        "supplementary_mask_validation_by_dataset": mask_validation,
+        "supplementary_mask_validation_by_condition": validation.get("supplementary_mask_by_condition", {})}
     folder = app.state.storage_dir / session_id
     report_path = folder / "report.json"
     report_path.write_text(json.dumps(report, indent=2), encoding="utf-8")

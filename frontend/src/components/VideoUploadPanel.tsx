@@ -188,9 +188,8 @@ export function VideoUploadPanel({ vehicle }: { vehicle: VehicleReference }) {
             <div className="metric-card">
               <span className="metric-label">Time In / Outside</span>
               <strong className="metric-value">
-                {report.frames_valid_lanes > 0
-                  ? `${report.time_in_lane_sec.toFixed(1)}s / ${report.time_outside_lane_sec.toFixed(1)}s`
-                  : 'Unavailable'}
+                {report.frames_valid_lanes === 0 || report.time_in_lane_sec == null || report.time_outside_lane_sec == null
+                  ? 'Unavailable' : `${report.time_in_lane_sec.toFixed(1)}s / ${report.time_outside_lane_sec.toFixed(1)}s`}
               </strong>
             </div>
             <div className="metric-card">
@@ -214,6 +213,23 @@ export function VideoUploadPanel({ vehicle }: { vehicle: VehicleReference }) {
                 Road scene context: {report.road_scene_analysis_available ? 'available' : 'not configured'}
                 {report.road_scene_unavailable_reason ? ` (${report.road_scene_unavailable_reason})` : ''}
               </p>
+              <p className="muted small">Unavailable analysis frames: {report.total_frames - report.frames_valid_lanes}. Infrastructure: not evaluated by this model.</p>
+              <p className="muted small">Lane visibility counts describe detector output, not verified road-scene labels.</p>
+              {report.unavailability_reason_counts && Object.keys(report.unavailability_reason_counts).length > 0 && (
+                <p className="muted small">Unavailable reasons: {Object.entries(report.unavailability_reason_counts).map(([key, value]) => `${key.replaceAll('_', ' ')}: ${value}`).join(' · ')}</p>
+              )}
+              <p className="muted small">Road environment: {report.environment_category ?? 'UNKNOWN'}.</p>
+            </div>
+          )}
+          {report.supplementary_mask_validation_by_condition && Object.keys(report.supplementary_mask_validation_by_condition).length > 0 && (
+            <div className="metric-card">
+              <span className="metric-label">Checkpoint Validation by Condition</span>
+              <p className="muted small">Validation metrics are model-level results, not measurements from this uploaded video.</p>
+              {Object.entries(report.supplementary_mask_validation_by_condition).map(([condition, metrics]) => (
+                <p className="muted small" key={condition}><strong>{condition.replaceAll('_', ' ')}</strong>: {Object.entries(metrics)
+                  .filter(([, value]) => typeof value === 'number')
+                  .map(([metric, value]) => `${metric} ${(value as number).toFixed(3)}`).join(' · ')}</p>
+              ))}
             </div>
           )}
 
@@ -318,11 +334,9 @@ export function VideoUploadPanel({ vehicle }: { vehicle: VehicleReference }) {
               )}
 
               {report.breach_events.length === 0 ? (
-                <p className="muted">
-                  {report.frames_valid_lanes > 0
-                    ? 'No grouped lane breach events detected in this session.'
-                    : 'Lane keeping was unavailable; no breach conclusion can be made.'}
-                </p>
+                <p className="muted">{report.frames_valid_lanes === 0
+                  ? 'No breach evaluation was possible because lane geometry was unavailable.'
+                  : 'No grouped lane breach events detected in this session.'}</p>
               ) : (
                 <ul className="event-list">
                   {report.breach_events.map((ev) => (
