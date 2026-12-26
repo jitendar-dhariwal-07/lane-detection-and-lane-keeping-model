@@ -1,0 +1,47 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1600 900" preserveAspectRatio="xMidYMid slice">
+  <defs>
+    <linearGradient id="sky" x2="0" y2="1"><stop stop-color="#76b8df"/><stop offset=".55" stop-color="#d1d6c7"/><stop offset="1" stop-color="#8b958f"/></linearGradient>
+    <linearGradient id="asphalt" x2="0" y2="1"><stop stop-color="#555b5b"/><stop offset="1" stop-color="#202729"/></linearGradient>
+    <linearGradient id="glass" x2="0" y2="1"><stop stop-color="#9ebbc4"/><stop offset="1" stop-color="#344b57"/></linearGradient>
+    <pattern id="windows" width="44" height="48" patternUnits="userSpaceOnUse"><rect x="8" y="9" width="23" height="25" fill="#d8c49e" opacity=".75"/><path d="M19.5 9v25M8 21h23" stroke="#726f67" stroke-width="2"/></pattern>
+    <pattern id="darkWindows" width="38" height="48" patternUnits="userSpaceOnUse"><rect x="6" y="8" width="20" height="27" fill="#7793a0" opacity=".7"/><path d="M16 8v27M6 21h20" stroke="#4d5a5e" stroke-width="2"/></pattern>
+    <pattern id="barrier" width="54" height="30" patternUnits="userSpaceOnUse" patternTransform="skewX(-18)"><rect width="54" height="30" fill="#efa522"/><path d="M0 0h20v30H0" fill="#1c2427"/></pattern>
+    <filter id="soft"><feGaussianBlur stdDeviation="14"/></filter>
+  </defs>
+  <rect width="1600" height="900" fill="url(#sky)"/>
+  <path d="M0 185Q270 112 535 190T1080 157 1600 178V375H0Z" fill="#c9d7d0" opacity=".35"/>
+  <!-- distant city silhouette -->
+  <g fill="#586970" opacity=".78"><path d="M450 197h70v130h-70zm78-42h90v175h-90zm93 68h68v108h-68zm76-86h68v126h-68zm76 54h82v109h-82zm94-98h71v151h-71zm78 63h63v101h-63zm65-34h86v127h-86zm93 42h85v96h-85z"/></g>
+  <!-- left street canyon -->
+  <g stroke="#333f44" stroke-width="6">
+    <path fill="#766f60" d="M0 0h231l197 304H0Z"/><path fill="url(#windows)" stroke="none" d="M5 18h218l179 264H5Z"/>
+    <path fill="#8c8471" d="M242 0h147l160 286H430Z"/><path fill="url(#darkWindows)" stroke="none" d="M251 8h132l139 264H439Z"/>
+    <path fill="#555e60" d="M400 0h91l104 272h-91Z"/><path fill="url(#windows)" stroke="none" d="M407 8h76l91 252h-76Z"/>
+    <path fill="#888371" d="M504 0h61l61 254h-61Z"/><path fill="url(#darkWindows)" stroke="none" d="M510 8h48l51 232h-48Z"/>
+  </g>
+  <path d="M0 279h394l26 27H0zM0 0h235v17H0z" fill="#d0b889" opacity=".8"/>
+  <!-- right street canyon -->
+  <g stroke="#38464a" stroke-width="6">
+    <path fill="#656b67" d="M1600 0h-224l-192 301h416Z"/><path fill="url(#darkWindows)" stroke="none" d="M1595 12h-212l-172 271h384Z"/>
+    <path fill="#8a806d" d="M1364 0h-154l-151 279h166Z"/><path fill="url(#windows)" stroke="none" d="M1355 8h-135l-127 256h143Z"/>
+    <path fill="#505d61" d="M1200 0h-97l-100 262h98Z"/><path fill="url(#darkWindows)" stroke="none" d="M1192 7h-81l-86 240h82Z"/>
+    <path fill="#817c6e" d="M1098 0h-62l-58 244h63Z"/><path fill="url(#windows)" stroke="none" d="M1091 8h-48l-49 225h49Z"/>
+  </g>
+  <path d="M1600 279h-391l-25 28h416z" fill="#c4ae82" opacity=".85"/>
+  <!-- sidewalks and street trees -->
+  <path d="M0 305h402l218-36-246 631H0zm1600 0h-389l-210-36 249 631h350z" fill="#807e70"/>
+  <g fill="#425748"><path d="M88 230q-54-37-14-78 2-50 43-45 36-54 76-5 54 4 42 58 41 42-15 74z"/><path d="M260 258q-38-30-8-58 1-39 34-35 28-42 60-4 42 4 32 47 31 33-11 57z"/><path d="M1526 223q-49-35-13-72 2-45 39-40 32-49 68-5 47 3 37 52 37 38-14 66z"/><path d="M1376 261q-37-29-8-55 1-37 32-33 27-40 56-4 40 4 30 45 29 31-10 54z"/></g>
+  <g fill="#8eaa62"><circle cx="124" cy="161" r="35"/><circle cx="337" cy="213" r="27"/><circle cx="1556" cy="158" r="36"/><circle cx="1412" cy="214" r="28"/></g>
+  <!-- roadway perspective -->
+  <path d="M585 269h433l653 631H-85z" fill="url(#asphalt)"/>
+  <path d="M585 269 41 900M1018 269l653 631" fill="none" stroke="#e4e0d0" stroke-width="7" opacity=".75"/>
+  <path d="M802 275 800 900" fill="none" stroke="#e7e2d3" stroke-width="10" stroke-dasharray="42 46" opacity=".86"/>
+  <path d="M704 271 396 900M901 271l307 629" stroke="#eee8d5" stroke-width="4" opacity=".6"/>
+  <!-- median safety blocks -->
+  <path d="M1043 293 1220 315l289 167-17 33-307-168z" fill="url(#barrier)" stroke="#263034" stroke-width="5"/>
+  <path d="M556 293 382 315 108 478l18 34 302-166z" fill="url(#barrier)" stroke="#263034" stroke-width="5"/>
+  <!-- traffic ahead -->
+  <g stroke="#172228" stroke-width="5"><path d="M746 273q3-22 22-24h43q18 2 21 24l11 34h-109z" fill="#b8c6c7"/><path d="M756 270q3-13 15-14h37q12 1 15 14l4 13h-75z" fill="url(#glass)"/><circle cx="760" cy="304" r="7" fill="#f0b247"/><circle cx="829" cy="304" r="7" fill="#ef614c"/><path d="M862 284q4-20 19-22h37q16 2 19 22l9 29h-93z" fill="#687f91"/><path d="M873 281q4-12 14-13h28q11 1 14 13v10h-56z" fill="url(#glass)"/></g>
+  <path d="M0 328h1600" stroke="#e5dfc8" stroke-width="3" opacity=".4"/>
+  <rect width="1600" height="900" fill="#06111c" opacity=".34"/>
+</svg>
