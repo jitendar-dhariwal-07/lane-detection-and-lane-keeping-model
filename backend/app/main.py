@@ -39,7 +39,7 @@ from ml.inference.predictor import LanePredictor
 from ml.lane_keeping.pipeline import LaneKeepingPipeline
 from ml.lane_keeping.visibility import LANE_VISIBILITY_STATES
 from ml.lane_keeping.vehicle import VehicleProfile
-from ml.lane_keeping.analytics import SessionAnalytics
+from ml.lane_keeping.analytics import SessionAnalytics, DailyLiveAnalytics
 
 ALLOWED_EXTENSIONS = {".mp4", ".avi", ".mov", ".mkv", ".webm"}
 MAX_LIVE_FRAME_BYTES = 5 * 1024 * 1024
@@ -370,6 +370,8 @@ def create_app(*, predictor=None, settings=None):
         pipeline = None
         clock = []
         activity = SessionAnalytics()
+        daily_activity = None
+        daily_zone = 'UTC'
         activity_start = datetime.now(timezone.utc).isoformat()
         activity_id = "live_" + uuid.uuid4().hex
         previous = None
@@ -381,6 +383,12 @@ def create_app(*, predictor=None, settings=None):
                     await websocket.send_json({"type": "error", "error": "expected type=frame"})
                     continue
                 if pipeline is None:
+                    try:
+                        daily_zone = packet.get("activity_timezone") or "UTC"
+                        daily_activity = DailyLiveAnalytics(daily_zone)
+                    except (KeyError, ValueError, TypeError):
+                        daily_zone = "UTC"
+                        daily_activity = DailyLiveAnalytics(daily_zone)
                     try:
                         profile = VehicleProfile(packet.get("drive_side", "LHD"),
                             float(packet.get("reference_x_ratio", .5)),
@@ -423,12 +431,14 @@ def create_app(*, predictor=None, settings=None):
                     interval = now - prior_time
                     if 0 < interval <= 1.0:
                         activity.observe(prior_result, interval)
+                        daily_activity.observe(prior_result, interval, datetime.now(timezone.utc))
                 previous = (now, result)
                 if now - last_saved >= 15:
                     profile = pipeline.vehicle_profile
                     app.state.activity.save(activity_id, activity_start, copy.deepcopy(activity).finish(),
                         {"drive_side": profile.drive_side, "reference_x_ratio": profile.reference_x_ratio,
-                         "reference_y_ratio": profile.reference_y_ratio}, "live")
+                         "reference_y_ratio": profile.reference_y_ratio}, "live",
+                        daily_activity.snapshot(), daily_zone)
                     last_saved = now
                 elapsed = (time.perf_counter() - started) * 1000
                 clock.append(time.perf_counter()); clock = clock[-30:]
@@ -472,7 +482,8 @@ def create_app(*, predictor=None, settings=None):
                 profile = pipeline.vehicle_profile
                 app.state.activity.save(activity_id, activity_start, activity.finish(),
                     {"drive_side": profile.drive_side, "reference_x_ratio": profile.reference_x_ratio,
-                     "reference_y_ratio": profile.reference_y_ratio}, "live")
+                     "reference_y_ratio": profile.reference_y_ratio}, "live",
+                    daily_activity.snapshot() if daily_activity else None, daily_zone)
             app.state.live_slots.release()
 
     return app

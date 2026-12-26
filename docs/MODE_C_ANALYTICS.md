@@ -39,3 +39,9 @@ The real local TuSimple checkpoint was exercised on a 20-frame, 1280×720, 30 FP
 ## API additions
 
 `POST /api/videos/analyze` accepts optional query parameters `drive_side` (LHD or RHD), `reference_x_ratio` and `reference_y_ratio` (both strictly between 0 and 1). The completed report includes `vehicle_profile`, `started_at` and `analysis_summary`. The live WebSocket accepts the same reference fields in its first frame and returns the selected side and reference method. Existing callers can omit these fields.
+
+## Daily history and streaks
+
+Mode C retains session summaries under the configured storage directory in _activity. Live sessions also store local-day buckets, including Saturday and Sunday, and split observations at midnight in the browser timezone. Uploaded videos are assigned to their upload date. The reporting timezone should match the live recording timezone for midnight splits. Older sessions and alternate timezones use the session start date.
+
+A completed day requires the configured minimum valid duration. The daily streak counts consecutive completed days within the selected week. The week streak counts consecutive weeks with at least one completed day. An unfinished current day or week does not break the preceding streak. Session-day counts can include a live session on both sides of midnight.
