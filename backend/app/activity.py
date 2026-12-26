@@ -11,12 +11,18 @@ class ActivityStore:
     def __init__(self, root):
         self.root = Path(root) / "_activity"
 
-    def save(self, session_id, started_at, summary, vehicle, source):
+    def save(self, session_id, started_at, summary, vehicle, source, daily_parts=None, daily_timezone=None):
         if not summary or not summary.get("frames"):
             return
         self.root.mkdir(parents=True, exist_ok=True)
         record = {"session_id": session_id, "started_at": started_at, "summary": summary,
                   "vehicle": vehicle, "source": source}
+        if daily_parts is None and source == "video":
+            day = datetime.fromisoformat(started_at).astimezone(timezone.utc).date().isoformat()
+            daily_parts = [{"date": day, "summary": summary}]
+            daily_timezone = "UTC"
+        if daily_parts is not None:
+            record.update(daily_parts=daily_parts, daily_timezone=daily_timezone)
         destination = self.root / (session_id + ".json")
         temporary = self.root / (session_id + ".tmp")
         temporary.write_text(json.dumps(record), encoding="utf-8")
@@ -45,17 +51,73 @@ class ActivityStore:
 
     def weekly(self, week_start, zone, minimum_seconds):
         records = self.records()
-        report = weekly_report(records, week_start, zone, minimum_valid_seconds=minimum_seconds)
-        previous = weekly_report(records, week_start - timedelta(days=7), zone,
+        # Live sessions are split at midnight in their recording timezone.
+        # Uploaded videos belong to their upload date.
+        expanded = []
+        for record in records:
+            if record.get("daily_parts") and record.get("daily_timezone") == zone:
+                for part in record["daily_parts"]:
+                    expanded.append({"session_id": record["session_id"] + ":" + part["date"],
+                                     "started_at": datetime.fromisoformat(part["date"] + "T12:00:00").replace(tzinfo=ZoneInfo(zone)).isoformat(),
+                                     "summary": part["summary"]})
+            else:
+                expanded.append(record)
+        report = weekly_report(expanded, week_start, zone, minimum_valid_seconds=minimum_seconds)
+        previous = weekly_report(expanded, week_start - timedelta(days=7), zone,
                                  minimum_valid_seconds=minimum_seconds)
         tz = ZoneInfo(zone)
         starts = []
-        for record in records:
+        for record in expanded:
             started = datetime.fromisoformat(record["started_at"]).astimezone(tz).date()
             starts.append(started - timedelta(days=started.weekday()))
         first = min(starts, default=week_start)
         report["week_number"] = max(1, (week_start - first).days // 7 + 1)
         report["available_weeks"] = sorted({d.isoformat() for d in starts} | {week_start.isoformat()}, reverse=True)
+        # Count each original session once per week, even across midnight.
+        session_ids = set()
+        for record in records:
+            if record.get("daily_parts") and record.get("daily_timezone") == zone:
+                dates = [date.fromisoformat(part["date"]) for part in record["daily_parts"]]
+            else:
+                dates = [datetime.fromisoformat(record["started_at"]).astimezone(tz).date()]
+            if any(week_start <= d < week_start + timedelta(days=7) for d in dates):
+                session_ids.add(record["session_id"])
+        report["sessions"] = len(session_ids)
+        streak = longest = 0
+        for day in report["daily"]:
+            streak = streak + 1 if day["completed"] else 0
+            longest = max(longest, streak)
+        # An unfinished current day does not break the streak until it ends.
+        today = datetime.now(tz).date()
+        eligible = [d for d in report["daily"] if date.fromisoformat(d["date"]) < today
+                    or (date.fromisoformat(d["date"]) == today and d["completed"])]
+        current_streak = 0
+        for day in reversed(eligible):
+            if not day["completed"]:
+                break
+            current_streak += 1
+        # A week qualifies when at least one local day meets the daily goal.
+        day_seconds = {}
+        for record in expanded:
+            day = datetime.fromisoformat(record["started_at"]).astimezone(tz).date()
+            seconds = record["summary"]["seconds"]
+            valid = sum(value for key, value in seconds.items() if key != "uncertain")
+            day_seconds[day] = day_seconds.get(day, 0) + valid
+        qualifying_weeks = {d - timedelta(days=d.weekday()) for d, seconds in day_seconds.items()
+                            if seconds >= minimum_seconds and d - timedelta(days=d.weekday()) <= week_start}
+        cursor = week_start
+        if cursor == today - timedelta(days=today.weekday()) and cursor not in qualifying_weeks:
+            cursor -= timedelta(days=7)
+        week_streak = 0
+        while cursor in qualifying_weeks:
+            week_streak += 1
+            cursor -= timedelta(days=7)
+        report["streak"] = {"current": current_streak, "longest": longest,
+                            "consecutive_weeks": week_streak}
+        weekend = report["daily"][5:]
+        report["weekend"] = {"active_days": sum(d["completed"] for d in weekend),
+                             "sessions": sum(d["sessions"] for d in weekend),
+                             "valid_seconds": sum(d["valid_seconds"] for d in weekend)}
         report["previous_lane_keeping_pct"] = previous["lane_keeping_pct"]
         current = report["lane_keeping_pct"]
         prior = previous["lane_keeping_pct"]
