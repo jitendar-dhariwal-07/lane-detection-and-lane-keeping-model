@@ -121,6 +121,7 @@ export function LiveCameraPanel({ vehicle, onRunningChange }: { vehicle: Vehicle
       type: 'frame',
       seq: seqRef.current,
       timestamp_ms: Date.now(),
+      activity_timezone: Intl.DateTimeFormat().resolvedOptions().timeZone || 'UTC',
       camera_label: activeCam?.label || 'Forward Camera',
       width,
       height,

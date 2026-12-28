@@ -4,7 +4,7 @@ Each observation covers the supplied source-video interval. Short breach runs
 remain unconfirmed and are excluded from evaluable time.
 """
 import math
-from datetime import date, datetime, timedelta
+from datetime import date, datetime, time, timedelta, timezone as datetime_timezone
 from zoneinfo import ZoneInfo
 
 
@@ -68,6 +68,30 @@ class SessionAnalytics:
         return {"frames": self.frames, "valid_frames": self.valid_frames, "seconds": dict(self.seconds), "events": dict(self.events),
                 "offset_sum": self.offset_sum, "confidence_sum": self.confidence_sum,
                 "max_abs_offset": self.max_abs_offset if self.seconds["uncertain"] < sum(self.seconds.values()) else None}
+
+
+class DailyLiveAnalytics:
+    """Keep live observations in local-day buckets, including midnight crossings."""
+
+    def __init__(self, zone):
+        self.zone = ZoneInfo(zone)
+        self.days = {}
+
+    def observe(self, result, duration_sec, ended_at):
+        start = ended_at.astimezone(datetime_timezone.utc) - timedelta(seconds=duration_sec)
+        end = ended_at.astimezone(datetime_timezone.utc)
+        while start < end:
+            day = start.astimezone(self.zone).date()
+            midnight = datetime.combine(day + timedelta(days=1), time.min, self.zone).astimezone(datetime_timezone.utc)
+            stop = min(end, midnight)
+            bucket = self.days.setdefault(day, SessionAnalytics())
+            bucket.observe(result, (stop - start).total_seconds())
+            start = stop
+
+    def snapshot(self):
+        import copy
+        return [{"date": day.isoformat(), "summary": copy.deepcopy(bucket).finish()}
+                for day, bucket in sorted(self.days.items())]
 
 
 def aggregate_sessions(summaries):

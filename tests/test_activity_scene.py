@@ -1,5 +1,5 @@
 import json
-from datetime import date
+from datetime import date, datetime, timezone
 
 import cv2
 import numpy as np
@@ -9,7 +9,7 @@ from fastapi.testclient import TestClient
 from backend.app.activity import ActivityStore
 from backend.app.main import create_app
 from ml.datasets.idd_scene import IDDSceneDataset
-from ml.lane_keeping.analytics import SessionAnalytics
+from ml.lane_keeping.analytics import SessionAnalytics, DailyLiveAnalytics
 
 
 def test_activity_persists_and_weekly_pdf(tmp_path):
@@ -43,3 +43,40 @@ def test_idd_scene_preserves_semantic_labels(tmp_path):
     image_tensor, labels = dataset[0]
     assert image_tensor.shape == (3, 270, 480)
     assert labels.unique().tolist() == [0]
+
+
+def test_live_midnight_splits_and_persists_weekend(tmp_path):
+    result = {"status": "MAINTAINING", "analysis_available": True,
+              "normalized_offset": .1, "confidence": .8}
+    daily = DailyLiveAnalytics("UTC")
+    daily.observe(result, 120, datetime(2026, 12, 21, 0, 1, tzinfo=timezone.utc))
+    parts = daily.snapshot()
+    assert [p["date"] for p in parts] == ["2026-12-20", "2026-12-21"]
+    session = SessionAnalytics()
+    session.observe(result, 120)
+    ActivityStore(tmp_path).save("live_test", "2026-12-20T23:59:00+00:00",
+                                 session.finish(), {}, "live", parts, "UTC")
+    store = ActivityStore(tmp_path)
+    previous = store.weekly(date(2026, 12, 14), "UTC", 60)
+    current = store.weekly(date(2026, 12, 21), "UTC", 60)
+    assert previous["weekend"]["active_days"] == 1
+    assert previous["daily"][6]["valid_seconds"] == 60
+    assert current["daily"][0]["valid_seconds"] == 60
+    assert current["sessions"] == previous["sessions"] == 1
+    assert current["streak"]["consecutive_weeks"] == 2
+
+
+def test_week_streak_and_weekend_video_history(tmp_path):
+    session = SessionAnalytics()
+    session.observe({"status": "MAINTAINING", "analysis_available": True,
+                     "normalized_offset": .1, "confidence": .8}, 65)
+    summary = session.finish()
+    store = ActivityStore(tmp_path)
+    for day in ["2026-12-12", "2026-12-19", "2026-12-25", "2026-12-26", "2026-12-27"]:
+        store.save("video_" + day, day + "T10:00:00+00:00", summary, {}, "video")
+    report = ActivityStore(tmp_path).weekly(date(2026, 12, 21), "UTC", 60)
+    assert report["streak"]["consecutive_weeks"] == 3
+    assert report["streak"]["longest"] == 3
+    assert report["weekend"]["active_days"] == 2
+    assert report["weekend"]["valid_seconds"] == 130
+    assert len(store.records()) == 5

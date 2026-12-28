@@ -106,6 +106,7 @@ export interface LiveFrameRequest {
   type: 'frame';
   seq: number;
   timestamp_ms: number;
+  activity_timezone?: string;
   camera_label: string;
   width: number;
   height: number;
@@ -161,6 +162,10 @@ export interface WeeklyDay {
   sessions: number;
   status: 'completed' | 'missed' | 'pending';
   valid_seconds: number;
+  valid_frames: number;
+  seconds: { uncertain: number; safe: number; drift_left: number; drift_right: number; breach_left: number; breach_right: number };
+  average_confidence: number | null;
+  average_offset: number | null;
   lane_keeping_pct: number | null;
   breach_pct: number | null;
   events: { drift_left: number; drift_right: number; breach_left: number; breach_right: number };
@@ -174,6 +179,8 @@ export interface WeeklyReport {
   average_offset: number | null; max_abs_offset: number | null; average_confidence: number | null;
   seconds: { uncertain: number; safe: number; drift_left: number; drift_right: number; breach_left: number; breach_right: number };
   events: WeeklyDay['events']; daily: WeeklyDay[];
+  streak: { current: number; longest: number; consecutive_weeks: number };
+  weekend: { active_days: number; sessions: number; valid_seconds: number };
   available_weeks: string[]; previous_lane_keeping_pct: number | null; change_percentage_points: number | null;
   best_day: string | null; highest_breach_day: string | null; frequent_breach_direction: string | null;
   vehicle_profiles: VehicleReference[];

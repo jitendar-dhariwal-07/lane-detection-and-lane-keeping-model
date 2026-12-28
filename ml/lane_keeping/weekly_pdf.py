@@ -25,6 +25,7 @@ def write_weekly_pdf(report, destination, display_name="Local driver"):
              Paragraph(f"Lane keeping {pct(report['lane_keeping_pct'])} · Breach {pct(report['breach_pct'])} · Drift {pct(report['drift_pct'])}", styles["Normal"]),
              Paragraph(f"Valid duration {report['valid_seconds']:.1f}s · Uncertain {report['seconds']['uncertain']:.1f}s · Sessions {report['sessions']}", styles["Normal"]),
              Paragraph(f"Active days {report['active_days']} of 7 · Confirmed breaches {report['events']['breach_left'] + report['events']['breach_right']}", styles["Normal"]),
+             Paragraph(f"Weekly streak {report.get('streak', {}).get('consecutive_weeks', 0)} weeks · Daily streak {report.get('streak', {}).get('current', 0)} days · Weekend active {report.get('weekend', {}).get('active_days', 0)}/2", styles["Normal"]),
              Spacer(1, 5 * mm), Paragraph("Daily breakdown", styles["Heading2"])]
     rows = [["Date", "Sessions", "Valid (s)", "Keeping", "Breach", "Drifts"]]
     for day in report["daily"]:
