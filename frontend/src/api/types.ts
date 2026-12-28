@@ -159,6 +159,12 @@ export type LiveServerMessage = LiveResultMessage | LiveErrorMessage;
 
 export interface WeeklyDay {
   date: string;
+  day_number: number;
+  completed: boolean;
+  calendar_state: 'completed' | 'missed' | 'today' | 'upcoming' | 'incomplete' | 'insufficient_data';
+  quality_status: 'qualifying' | 'no_data' | 'incomplete' | 'insufficient_data';
+  analysed_seconds: number;
+  drift_pct: number | null;
   sessions: number;
   status: 'completed' | 'missed' | 'pending';
   valid_seconds: number;
@@ -170,8 +176,17 @@ export interface WeeklyDay {
   breach_pct: number | null;
   events: { drift_left: number; drift_right: number; breach_left: number; breach_right: number };
 }
+export interface WeeklyArchiveEntry {
+  report_id: string; start_date: string; end_date: string; generated_at: string;
+}
 export interface WeeklyReport {
-  start_date: string; end_date: string; timezone: string; week_number: number;
+  start_date: string; end_date: string; timezone: string; week_number: number; today: string;
+  completion_pct: number; total_qualifying_days: number; analysed_seconds: number;
+  quality_status: string; minimum_valid_fraction: number; display_name: string; valid_sessions: number;
+  report_id: string; report_status: 'ready' | 'preliminary' | 'no_data'; report_generated_at: string | null;
+  report_archive: WeeklyArchiveEntry[];
+  session_history: Array<{ session_id: string; date: string; started_at: string; source: string;
+    valid_seconds: number; lane_keeping_pct: number | null; breach_pct: number | null; quality_status: string }>;
   minimum_valid_seconds: number; active_days: number; missed_days: number; sessions: number;
   valid_seconds: number; valid_frames: number; frames: number;
   lane_keeping_pct: number | null; breach_pct: number | null; drift_pct: number | null;

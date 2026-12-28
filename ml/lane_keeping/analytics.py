@@ -125,15 +125,28 @@ def aggregate_sessions(summaries):
             "max_abs_offset": maximum}
 
 
-def weekly_report(records, week_start: date, timezone: str, *, minimum_valid_seconds=60, as_of=None):
-    """Aggregate completed session summaries by local start date, once per ID.
+def quality_status(totals, minimum_valid_seconds, minimum_valid_fraction=.5):
+    total = sum(totals["seconds"].values())
+    valid = totals["valid_seconds"]
+    if not totals["frames"]:
+        return "no_data"
+    if valid <= 0 or (total and valid / total < minimum_valid_fraction):
+        return "insufficient_data"
+    return "incomplete" if valid < minimum_valid_seconds else "qualifying"
 
-    Records must contain session_id, started_at (an aware ISO timestamp), and
-    summary (the output of SessionAnalytics.finish). Sessions belong to their
-    local start date, including sessions crossing midnight.
-    """
-    if week_start.weekday() != 0 or minimum_valid_seconds <= 0:
-        raise ValueError("week_start must be Monday and minimum duration must be positive")
+
+def hide_unreliable_percentages(totals, quality):
+    if quality != "qualifying":
+        for key in ("lane_keeping_pct", "breach_pct", "drift_pct", "breach_left_pct",
+                    "breach_right_pct", "average_offset", "average_confidence", "max_abs_offset"):
+            totals[key] = None
+
+
+def weekly_report(records, week_start: date, timezone: str, *, minimum_valid_seconds=60,
+                  minimum_valid_fraction=.5, as_of=None):
+    """Aggregate local-date session summaries once per ID."""
+    if week_start.weekday() != 0 or minimum_valid_seconds <= 0 or not 0 < minimum_valid_fraction <= 1:
+        raise ValueError("week_start must be Monday and quality thresholds must be valid")
     zone = ZoneInfo(timezone)
     today = as_of or datetime.now(zone).date()
     days = {week_start + timedelta(days=i): [] for i in range(7)}
@@ -147,19 +160,30 @@ def weekly_report(records, week_start: date, timezone: str, *, minimum_valid_sec
         if started.tzinfo is None:
             raise ValueError("started_at must include a timezone")
         local_day = started.astimezone(zone).date()
-        if local_day in days:
+        if local_day in days and local_day <= today:
             days[local_day].append(record["summary"])
     daily = []
     all_summaries = []
-    for day, summaries in days.items():
+    for index, (day, summaries) in enumerate(days.items(), 1):
         totals = aggregate_sessions(summaries)
-        daily.append({"date": day.isoformat(), "sessions": len(summaries),
-                      "completed": totals["valid_seconds"] >= minimum_valid_seconds,
-                      "status": "completed" if totals["valid_seconds"] >= minimum_valid_seconds else
-                                ("missed" if day < today else "pending"), **totals})
+        quality = quality_status(totals, minimum_valid_seconds, minimum_valid_fraction)
+        completed = day <= today and quality == "qualifying"
+        state = ("upcoming" if day > today else "completed" if completed else
+                 "today" if day == today else "missed" if quality == "no_data" else quality)
+        hide_unreliable_percentages(totals, quality)
+        daily.append({"date": day.isoformat(), "day_number": index, "sessions": len(summaries),
+                      "completed": completed, "quality_status": quality, "calendar_state": state,
+                      "status": "completed" if completed else ("missed" if day < today else "pending"),
+                      "analysed_seconds": sum(totals["seconds"].values()), **totals})
         all_summaries.extend(summaries)
+    totals = aggregate_sessions(all_summaries)
+    quality = quality_status(totals, minimum_valid_seconds, minimum_valid_fraction)
+    hide_unreliable_percentages(totals, quality)
+    active = sum(day["completed"] for day in daily)
     return {"start_date": week_start.isoformat(), "end_date": (week_start + timedelta(days=6)).isoformat(),
-            "timezone": timezone, "minimum_valid_seconds": minimum_valid_seconds,
-            "active_days": sum(day["completed"] for day in daily),
-            "missed_days": sum(day["status"] == "missed" for day in daily),
-            "sessions": len(all_summaries), "daily": daily, **aggregate_sessions(all_summaries)}
+            "timezone": timezone, "today": today.isoformat(), "minimum_valid_seconds": minimum_valid_seconds,
+            "minimum_valid_fraction": minimum_valid_fraction, "quality_status": quality,
+            "active_days": active, "completion_pct": active / 7 * 100,
+            "missed_days": sum(day["calendar_state"] == "missed" for day in daily),
+            "sessions": len(all_summaries), "analysed_seconds": sum(totals["seconds"].values()),
+            "daily": daily, **totals}

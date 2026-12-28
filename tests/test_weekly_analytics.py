@@ -46,7 +46,7 @@ def test_pdf_uses_weekly_report():
     report = weekly_report([], date(2026, 12, 21), "UTC")
     output = BytesIO()
     identity = write_weekly_pdf(report, output)
-    assert len(identity) == 16
+    assert len(identity) == 20
     assert output.getvalue().startswith(b"%PDF-")
 
 

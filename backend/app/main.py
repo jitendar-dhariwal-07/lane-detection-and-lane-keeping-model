@@ -17,6 +17,7 @@ from contextlib import asynccontextmanager
 from datetime import date, datetime, timedelta, timezone
 from zoneinfo import ZoneInfo
 from backend.app.activity import ActivityStore
+from backend.app.weekly_reports import WeeklyReports, report_identity
 from ml.lane_keeping.weekly_pdf import write_weekly_pdf
 from pathlib import Path
 from typing import Literal
@@ -89,7 +90,9 @@ def create_app(*, predictor=None, settings=None):
     app.state.checkpoint_path = Path(cfg["checkpoint"])
     app.state.storage_dir = Path(cfg["storage_dir"])
     app.state.activity = ActivityStore(app.state.storage_dir)
+    app.state.weekly_reports = WeeklyReports(app.state.storage_dir)
     app.state.minimum_day_seconds = float(os.getenv("MINIMUM_DAY_SECONDS", "60"))
+    app.state.minimum_valid_fraction = float(os.getenv("MINIMUM_VALID_FRACTION", "0.5"))
     app.state.max_upload_mb = int(cfg["max_upload_mb"])
     app.state.video_config = {
         "frame_sample_stride": int(cfg["frame_sample_stride"]),
@@ -121,7 +124,15 @@ def create_app(*, predictor=None, settings=None):
             tz = ZoneInfo(zone)
             today = datetime.now(tz).date()
             start = date.fromisoformat(week_start) if week_start else today - timedelta(days=today.weekday())
-            return app.state.activity.weekly(start, zone, app.state.minimum_day_seconds)
+            report = app.state.activity.weekly(start, zone, app.state.minimum_day_seconds, app.state.minimum_valid_fraction)
+            report["display_name"] = os.getenv("DRIVER_DISPLAY_NAME", "Local driver")
+            identity = report_identity(report)
+            archive = app.state.weekly_reports.list(zone)
+            existing = next((item for item in archive if item["report_id"] == identity), None)
+            report.update(report_id=identity, report_status=("ready" if report["active_days"] else "preliminary" if report["sessions"] else "no_data"),
+                          report_generated_at=existing["generated_at"] if existing else None,
+                          report_archive=archive)
+            return report
         except (ValueError, KeyError) as exc:
             raise HTTPException(422, "Use a Monday date and a valid IANA timezone") from exc
 
@@ -130,13 +141,17 @@ def create_app(*, predictor=None, settings=None):
         return weekly_data(week_start, timezone)
 
     @app.get("/api/analytics/weekly.pdf")
-    async def weekly_pdf(week_start: str | None = None, timezone: str = "Asia/Kolkata"):
+    async def weekly_pdf(week_start: str | None = None, timezone: str = "Asia/Kolkata", report_id: str | None = None):
         report = weekly_data(week_start, timezone)
-        if report["active_days"] == 0:
-            raise HTTPException(409, "No completed activity days in this week")
-        output = io.BytesIO()
-        write_weekly_pdf(report, output)
-        return StreamingResponse(iter([output.getvalue()]), media_type="application/pdf",
+        if report_id:
+            data = app.state.weekly_reports.read(report_id, report["start_date"], timezone)
+            if data is None:
+                raise HTTPException(404, "Historical report not found")
+        else:
+            if not report["sessions"]:
+                raise HTTPException(409, "No recorded sessions in this week")
+            data = app.state.weekly_reports.generate(report)
+        return StreamingResponse(iter([data]), media_type="application/pdf",
             headers={"Content-Disposition": 'attachment; filename="laneguard-weekly.pdf"'})
 
     @app.get("/api/health")
@@ -438,7 +453,8 @@ def create_app(*, predictor=None, settings=None):
                     app.state.activity.save(activity_id, activity_start, copy.deepcopy(activity).finish(),
                         {"drive_side": profile.drive_side, "reference_x_ratio": profile.reference_x_ratio,
                          "reference_y_ratio": profile.reference_y_ratio}, "live",
-                        daily_activity.snapshot(), daily_zone)
+                        daily_activity.snapshot(), daily_zone, events=pipeline.events.snapshot(),
+                        model_context=_activity_model_context(app.state.predictor))
                     last_saved = now
                 elapsed = (time.perf_counter() - started) * 1000
                 clock.append(time.perf_counter()); clock = clock[-30:]
@@ -483,10 +499,27 @@ def create_app(*, predictor=None, settings=None):
                 app.state.activity.save(activity_id, activity_start, activity.finish(),
                     {"drive_side": profile.drive_side, "reference_x_ratio": profile.reference_x_ratio,
                      "reference_y_ratio": profile.reference_y_ratio}, "live",
-                    daily_activity.snapshot() if daily_activity else None, daily_zone)
+                    daily_activity.snapshot() if daily_activity else None, daily_zone,
+                    events=pipeline.events.snapshot(), model_context=_activity_model_context(app.state.predictor))
             app.state.live_slots.release()
 
     return app
+
+
+def _activity_model_context(predictor):
+    metadata = getattr(predictor, "metadata", {}) or {}
+    config = metadata.get("config", {}) or {}
+    validation = (metadata.get("metrics", {}) or {}).get("val", {}) or {}
+    official = validation.get("tusimple_official")
+    masks = validation.get("supplementary_mask_by_dataset", {}) or {}
+    return {"model": type(getattr(predictor, "model", predictor)).__name__ if predictor else None,
+            "version": metadata.get("version"), "checkpoint_epoch": metadata.get("epoch"),
+            "training_datasets": config.get("training_datasets"),
+            "validation_tusimple": {k: official.get(k) for k in ("accuracy", "false_positives", "false_negatives")}
+                if isinstance(official, dict) else None,
+            "validation_mask_f1": {name: metrics.get("f1") for name, metrics in masks.items()
+                                   if isinstance(metrics, dict)},
+            "calibration": "approximate_image_space"}
 
 
 def _process_locked(lock, pipeline, image, timestamp):
@@ -729,6 +762,7 @@ def _process_video(session_id, decode_path, output_path, meta: VideoMetadata, ap
         "vehicle_profile": {"drive_side": profile.drive_side, "reference_x_ratio": profile.reference_x_ratio,
                             "reference_y_ratio": profile.reference_y_ratio, "reference_method": profile.reference_method},
         "analysis_summary": analytics.finish(),
+        "model_context": _activity_model_context(app.state.predictor),
         "frames_valid_lanes": valid,
         "lane_visibility_counts": lane_visibility_counts,
         "road_scene_analysis_available": False,
@@ -788,7 +822,8 @@ def _process_video(session_id, decode_path, output_path, meta: VideoMetadata, ap
     report_path = folder / "report.json"
     report_path.write_text(json.dumps(report, indent=2), encoding="utf-8")
     app.state.activity.save(session_id, report["started_at"], report["analysis_summary"],
-                            report["vehicle_profile"], "video")
+                            report["vehicle_profile"], "video", events=report["breach_events"],
+                            model_context=report["model_context"])
     session.update(
         status="completed",
         stage="completed",

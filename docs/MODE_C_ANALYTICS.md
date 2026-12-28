@@ -16,7 +16,7 @@ A local command generates a PDF from explicitly selected completed report JSON f
 
 Replace the example paths with actual report files. The report paths depend on the configured storage directory. PDF generation requires the dependencies in requirements.txt.
 
-This is a local reporting workflow. Account-backed profiles, user-isolated persistent history, authenticated PDF retrieval and the Mode C dashboard remain unimplemented. Do not deploy this workflow as a multi-user service.
+This is a local single-user reporting workflow. The Mode C dashboard uses the same stored session summaries. Account-backed profiles and user-isolated history remain unavailable.
 
 ## Validation
 
@@ -45,3 +45,31 @@ The real local TuSimple checkpoint was exercised on a 20-frame, 1280×720, 30 FP
 Mode C retains session summaries under the configured storage directory in _activity. Live sessions also store local-day buckets, including Saturday and Sunday, and split observations at midnight in the browser timezone. Uploaded videos are assigned to their upload date. The reporting timezone should match the live recording timezone for midnight splits. Older sessions and alternate timezones use the session start date.
 
 A completed day requires the configured minimum valid duration. The daily streak counts consecutive completed days within the selected week. The week streak counts consecutive weeks with at least one completed day. An unfinished current day or week does not break the preceding streak. Session-day counts can include a live session on both sides of midnight.
+
+
+## Calendar and report archive
+
+The calendar uses the browser's local date setting without displaying it. A completed day requires MINIMUM_DAY_SECONDS (default 60) and MINIMUM_VALID_FRACTION (default 0.5) of analysed duration to be lane-evaluable. Incomplete and low-quality days do not extend streaks. Day streaks can cross week boundaries. Historical views calculate streaks through the selected week.
+
+Select a day to see its recorded sessions. Downloading a weekly PDF generates a five-page report from stored summaries. Generated versions are retained under the storage directory in _weekly_reports. Changes to report inputs produce a new report ID, preserving earlier versions. Set DRIVER_DISPLAY_NAME to change the report display name.
+
+Live observations are split at midnight in their recording timezone. Older records and records viewed in a different timezone fall back to the session start date. Uploaded videos are grouped by upload date, and their event times are source-relative. Historical records may lack event or model metadata. Drift events are used as a boundary-approach proxy.
+
+The implementation is a local single-user workflow. Account-based access and user-isolated reports are unavailable.
+
+## Run locally
+
+From the feature worktree root in PowerShell, use the existing project environment and a compatible checkpoint.
+
+    cd "$HOME\.codex\worktrees\laneguard-mode-c\lane-detection-and-lane-keeping-model"
+    $env:PYTHONPATH = (Resolve-Path build/python-deps).Path
+    $env:MODEL_WEIGHTS_PATH = 'C:\datasets\tusimple\runs\week2_refined\best.pt'
+    & "$HOME\OneDrive\Desktop\Lane detection & Lane keeping\.venv\Scripts\python.exe" -m uvicorn backend.app.main:app --host 127.0.0.1 --port 8000 --workers 1 --ws websockets --ws-max-size 7340032
+
+In a second terminal from the same worktree
+
+    cd "$HOME\.codex\worktrees\laneguard-mode-c\lane-detection-and-lane-keeping-model\frontend"
+    npm install
+    npm run dev
+
+Open http://localhost:5175. Replace the checkpoint path with an existing compatible file. For a fresh environment, install requirements.txt in a virtual environment and use its Python executable.

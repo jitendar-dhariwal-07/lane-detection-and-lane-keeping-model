@@ -122,6 +122,8 @@ export async function fetchWeeklyReport(week: string, timezone: string): Promise
   if (!res.ok) throw new ApiError(await parseErrorDetail(res), res.status);
   return res.json();
 }
-export function weeklyPdfUrl(week: string, timezone: string): string {
-  return `${API_BASE_URL}/api/analytics/weekly.pdf?${new URLSearchParams({ week_start: week, timezone })}`;
+export function weeklyPdfUrl(week: string, timezone: string, reportId?: string): string {
+  const query = new URLSearchParams({ week_start: week, timezone });
+  if (reportId) query.set('report_id', reportId);
+  return `${API_BASE_URL}/api/analytics/weekly.pdf?${query}`;
 }
